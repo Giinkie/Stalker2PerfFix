@@ -1,0 +1,327 @@
+#pragma once
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#define S2PF_VERSION "0.1.0"
+#define S2PF_RELEASE_SUFFIX "-dev"
+
+namespace s2pf {
+
+// Grace window after first DLL initialization where UE5's delayed DefaultEngine.ini / startup CVar pass resets can be re-applied cleanly.
+constexpr ULONGLONG kStartupReapplyWindowMs = 240000;
+
+struct Section {
+    uint8_t* begin = nullptr;
+    uint8_t* end = nullptr;
+
+    size_t Size() const { return end > begin ? static_cast<size_t>(end - begin) : 0; }
+    bool Contains(const void* p, size_t len = 1) const
+    {
+        if (!begin || !end || !p || len == 0) return false;
+        const auto addr = reinterpret_cast<uintptr_t>(p);
+        const auto lo = reinterpret_cast<uintptr_t>(begin);
+        const auto hi = reinterpret_cast<uintptr_t>(end);
+        return addr >= lo && addr <= hi && (hi - addr) >= len;
+    }
+};
+
+struct GameModule {
+    uint8_t* base = nullptr;
+    uint32_t timeDateStamp = 0;
+    uint32_t sizeOfImage = 0;
+    Section text;
+    Section rdata;
+    Section data;
+};
+
+struct Config {
+    bool enabled = true;
+    int logLevel = 1;
+    bool gpuSceneParallelUpload = true;
+    int uploadMemoryKeepFrames = 600;
+    int uploadFastAllocatorMinPages = 32;
+    bool parallelNonWholeSceneShadows = true;
+    bool downsampledOcclusionQueries = true;
+    bool occlusionCullLights = true;
+    bool instanceOcclusionCull = true;
+    bool frustumSphereTestFirst = true;
+    int lightCullingWorkloadMode = 1;
+    bool gpuAsyncCompute = false;
+    bool customDepthFastClear = true;
+    bool hzbOcclusion = false;
+    bool naniteReservedResources = true;
+    bool transientIndirectArgs = true;
+    bool keepUsedPsos = false;
+    bool keepPrecachedPsos = false;
+    bool disableD3D12ResourceLabels = true;
+    bool parallelStreamingAssets = true;
+    bool parallelVtFeedback = true;
+    bool adjustTexturePoolToBudget = false;
+    bool lumenSortTraceTiles = false;
+    bool skinCacheParallelDispatch = true;
+    bool distanceFieldMergeUpdateBounds = true;
+    bool sortGeneratedNaniteInstances = false;
+    bool naniteTileVisBufferClear = false;
+    bool vsmLightExtentShadowMask = true;
+    bool vsmDynamicHzb = false;
+    bool cloudExecutionFlowEarlyOut = true;
+    bool hairComputeRasterCulling = true;
+    bool hairVisibilityTileCompaction = true;
+    int gameThreadSyncType = 1;
+    bool fidelityFxFiAsyncWorkloads = false;
+    int streamRegisterGranularity = 2;
+    int streamAddPrimitiveGranularity = 30;
+    bool asyncTickDispatch = true;
+    bool asyncTickCleanup = true;
+    bool concurrentTickQueue = false;
+    bool projDataCache = false;
+    bool taskStealFastEmpty = false;
+    int workerSpinIterations = 0;
+    bool allowBatchedTicks = true;
+    int d3d12MaxCommandsPerList = 20000;
+    bool d3d12OuterOcclusionQuery = true;
+    bool adaptiveAddToWorld = false;
+    bool wpAsyncStreamingUpdate = true;
+    bool limitTexturePoolToVram = false;
+    int ioDispatcherCacheSizeMB = -1;
+    int ioDispatcherBufferMemoryMB = -1;
+    int ioDispatcherDecompWorkers = 0;
+    int sceneRenderTargetResizeMethod = 2;
+    bool d3d12UpdateTex3DCompute = false;
+    bool slateGlobalInvalidation = false;
+    bool shadingModelSortBatchedLights = true;
+    bool cloudEmptySpaceSkipping = true;
+    bool cloudDefaultFastClear = true;
+    bool approximateOcclusionQueries = true;
+    bool waterMeshOcclusionCulling = true;
+    bool skipMorphTargetEmptyLODs = true;
+    bool distanceFieldParallelUpdate = true;
+    bool audioParallelSourceProcessing = true;
+    bool gscParticlePoolingForce = true;
+    bool emitterFastPool = true;
+    bool chaosCacheOverlappingLeaves = true;
+    bool chaosSkipEmptyBodySetup = true;
+    bool chaosDisableCulledContacts = true;
+    bool grassMapAsyncFetch = true;
+    bool slateDeferRetainedRender = true;
+    bool slateIgnoreInvisibleWorldWidgets = true;
+    bool frustumCullUseOctree = false;
+    bool asyncRegisterLevelContext = false;
+    bool chaosAsyncInitBody = false;
+    bool gcIncrementalReachability = false;
+    bool asyncEndOfFrameTasks = false;
+    bool d3d12DriverOptimizedPsoCache = false;
+    bool fxBatchAsync = true;
+    int fxBatchAsyncSize = 64;
+    bool fxEarlyScheduleAsync = true;
+    int niagaraTickBatchSize = 16;
+    int particleManagerAsyncBatchSize = 16;
+    int frustumCullPrimitivesPerTask = 2048;
+    int lumenScenePrimitivesPerTask = 256;
+    int lumenSceneMeshCardsPerTask = 256;
+    bool postProcessingPreferCompute = true;
+    bool streamingAmortizeCpuToGpuCopy = true;
+    bool shaderLibraryAsyncIoDontCache = true;
+    bool pakCacheNewTrim = true;
+    bool streamingPrestreamingRequests = true;
+    int maxPrecacheRequestsInFlight = 8;
+    bool shadowCsmCaching = false;
+    int gcDeferMaxSeconds = 15;
+    bool hitchLedger = true;
+    int hitchLedgerMs = 100;
+};
+
+// version.dll proxy forwarder resolution (called in DllMain before any host code runs).
+bool ResolveVersionProxy();
+
+// Thread-safe UTF-8 file logger.
+void OpenLog(const std::wstring& path);
+void CloseLog();
+void SetLogDirectory(const std::wstring& dir);
+const std::wstring& LogDirectory();
+void Log(const char* fmt, ...);
+void LogDebug(const char* fmt, ...);
+
+#ifdef S2PF_SELFTEST
+const std::vector<std::string>& GetSelfTestLog();
+void ClearSelfTestLog();
+#endif
+
+// INI configuration and hot-reload tracking.
+bool LoadConfig(const std::wstring& path, Config& out);
+bool ReloadConfigIfChanged(const std::wstring& path, Config& out);
+const Config& ActiveConfig();
+void SetActiveConfig(const Config& cfg);
+
+// PE parsing, pattern scanning, and safe memory patching.
+const GameModule& Game();
+void SetGameModule(const GameModule& mod);
+bool ParseModule(GameModule& out, HMODULE module = nullptr);
+bool ParseMappedImage(GameModule& out, uint8_t* base);
+bool NoteGameBuild(const GameModule& game);
+
+std::vector<uint8_t*> FindPatternAll(const Section& sec, const char* pattern, size_t maxHits = 64);
+std::vector<uint8_t*> FindRipRefs(
+    const Section& sec, const char* pattern, size_t dispOffset, size_t instrLen,
+    const uint8_t* target, size_t maxHits = 64);
+uint8_t* FindPattern(const Section& sec, const char* pattern);
+uint8_t* RipTarget(const uint8_t* instr, size_t dispOffset, size_t instrLen);
+
+bool PatchBytes(void* dst, const void* src, size_t len);
+bool PatchBytesAtomicInAlignedQword(void* dst, const void* src, size_t len);
+bool PatchPointer(void* dst, void* value);
+void* AllocNearCode(const GameModule& game, size_t size);
+
+unsigned UsableLogicalProcessors();
+void DescribeThread(HANDLE thread, const wchar_t* name);
+
+// Fix lifecycle (shared between main.cpp and selftest.cpp).
+void InstallAllFixes(const GameModule& game, const Config& cfg);
+void TickAllFixes(const Config& cfg);
+void OnConfigReloaded(const Config& cfg);
+void ShutdownAllFixes();
+
+// Render fixes.
+bool FindGpuSceneParallelUpload();
+void SetGpuSceneParallelUpload(bool enabled);
+bool FindUploadMemoryKeep();
+void ApplyUploadMemoryKeep(int keepFrames, int minPages);
+bool FindParallelShadows();
+void SetParallelShadows(bool enabled);
+bool FindGpuAsyncCompute();
+void ApplyGpuAsyncCompute(bool asyncCompute, bool customDepthFastClear, bool hzbOcclusion);
+bool FindGpuCulling();
+void ApplyGpuCulling(
+    bool downsampledOcclusion, bool occlusionCullLights, bool instanceOcclusionCull,
+    bool frustumSphereFirst, int lightCullingWorkloadMode);
+bool FindGpuVram();
+void ApplyGpuVram(
+    bool naniteReservedResources, bool transientIndirectArgs,
+    bool keepUsedPsos, bool keepPrecachedPsos,
+    bool disableD3D12ResourceLabels, bool parallelStreamingAssets,
+    bool parallelVtFeedback, bool adjustTexPoolToBudget);
+bool FindGpuPipeline();
+void ApplyGpuPipeline(
+    bool lumenSortTraceTiles, bool skinCacheParallelDispatch,
+    bool distanceFieldMergeUpdateBounds, bool sortGeneratedNaniteInstances,
+    bool naniteTileVisBufferClear, bool vsmLightExtentShadowMask,
+    bool vsmDynamicHzb, bool cloudExecutionFlowEarlyOut,
+    bool hairComputeRasterCulling, bool hairVisibilityTileCompaction,
+    int gameThreadSyncType, bool fidelityFxFiAsyncWorkloads);
+
+// Streaming fixes.
+bool FindStreamGranularity();
+void ApplyStreamGranularity(int regGran, int addPrimGran);
+
+// CPU tick fixes.
+bool FindParallelTick();
+void ApplyParallelTick(bool asyncDispatch, bool asyncCleanup, bool concurrentQueue);
+
+// Stage 5 deep binary CPU fixes.
+bool InstallProjDataCache();
+void TickProjDataCache(const Config& cfg);
+void ShutdownProjDataCache();
+
+bool InstallTaskStealFast();
+void TickTaskStealFast(const Config& cfg);
+void ShutdownTaskStealFast();
+
+bool FindWorkerSpin();
+void ApplyWorkerSpin(int iterations);
+
+// Engine tweaks (Stage 4).
+bool FindEngineTweaks();
+void ApplyEngineTweaks(
+    bool allowBatchedTicks, int d3d12MaxCommandsPerList,
+    bool d3d12OuterOcclusionQuery, bool adaptiveAddToWorld,
+    bool wpAsyncStreamingUpdate, bool limitTexturePoolToVram);
+
+// RAM / IoStore & misc tweaks (Stage 6).
+bool FindRamIoTweaks();
+void ApplyRamIoTweaks(
+    int ioCacheMB, int ioBufferMB, int ioDecompWorkers,
+    int sceneRtResizeMethod, bool d3d12UpdateTex3DCompute,
+    bool slateGlobalInvalidation);
+
+// Subsystem tweaks (Stage 7).
+bool FindSubsystemTweaks();
+void ApplySubsystemTweaks(const Config& cfg, bool active);
+
+// Batching & I/O tweaks (Stage 8).
+bool FindBatchStreamingTweaks();
+void ApplyBatchStreamingTweaks(const Config& cfg, bool active);
+
+// GC fixes.
+bool InstallGcPassAfterBusy();
+void TickGcPassAfterBusy(const Config& cfg);
+void ShutdownGcPassAfterBusy();
+
+// Diagnostics.
+bool InstallHitchLedger();
+void TickHitchLedger(const Config& cfg);
+void ShutdownHitchLedger();
+
+#ifdef S2PF_SELFTEST
+void GpuSceneParallelUploadResetForTest(int32_t* volatile* slot);
+int32_t* volatile* GpuSceneParallelUploadSlotForTest();
+void UploadMemoryKeepResetForTest(volatile LONG* minPagesSlot, uint8_t* endFrameSite);
+void UploadMemoryKeepAddrsForTest(volatile LONG*& minPagesSlot, uint8_t*& endFrameSite);
+void ParallelShadowsResetForTest(int32_t* volatile* slot);
+int32_t* volatile* ParallelShadowsSlotForTest();
+size_t GpuAsyncComputeFoundCountForTest();
+bool GpuAsyncComputeVerifyKnownAddrsForTest(const uint8_t* base);
+bool GpuAsyncComputeUnitTest();
+size_t GpuCullingFoundCountForTest();
+bool GpuCullingVerifyKnownAddrsForTest(const uint8_t* base);
+bool GpuCullingUnitTest();
+size_t GpuVramFoundCountForTest();
+bool GpuVramVerifyKnownAddrsForTest(const uint8_t* base);
+bool GpuVramUnitTest();
+size_t GpuPipelineFoundCountForTest();
+bool GpuPipelineVerifyKnownAddrsForTest(const uint8_t* base);
+bool GpuPipelineUnitTest();
+size_t EngineTweaksFoundCountForTest();
+bool EngineTweaksVerifyKnownAddrsForTest(const uint8_t* base);
+bool EngineTweaksUnitTest();
+size_t RamIoTweaksFoundCountForTest();
+bool RamIoTweaksVerifyKnownAddrsForTest(const uint8_t* base);
+bool RamIoTweaksUnitTest();
+size_t SubsystemTweaksFoundCountForTest();
+bool SubsystemTweaksVerifyKnownAddrsForTest(const uint8_t* base);
+bool SubsystemTweaksUnitTest();
+size_t BatchStreamingTweaksFoundCountForTest();
+bool BatchStreamingTweaksVerifyKnownAddrsForTest(const uint8_t* base);
+bool BatchStreamingTweaksUnitTest();
+void ParallelTickResetForTest(
+    int32_t* volatile* dispatchSlot, int32_t* volatile* cleanupSlot, int32_t* volatile* concurrentSlot);
+void ParallelTickSlotsForTest(
+    int32_t* volatile*& dispatchSlot, int32_t* volatile*& cleanupSlot, int32_t* volatile*& concurrentSlot);
+void StreamGranularityResetForTest(volatile LONG* regSlot, volatile LONG* addPrimSlot);
+void StreamGranularitySlotsForTest(volatile LONG*& regSlot, volatile LONG*& addPrimSlot);
+uint8_t* GcPassAfterBusyCallSiteForTest();
+void GcPassAfterBusyOffsetsForTest(
+    uint32_t& offTime, uint32_t& offFull, uint32_t& offDelay, const volatile float*& intervalPtr);
+bool GcPassAfterBusyUnitTest();
+uint8_t* HitchLedgerCallSiteForTest();
+bool HitchLedgerRecordForTest(uint64_t totalUs, uint64_t worldUs, uint64_t outsideUs, bool loading);
+uint8_t* ProjDataCacheCallSiteForTest();
+bool ProjDataCacheVerifyKnownAddrsForTest(const uint8_t* base);
+bool ProjDataCacheUnitTest();
+uint8_t* TaskStealFastCallSiteForTest();
+bool TaskStealFastVerifyKnownAddrsForTest(const uint8_t* base);
+bool TaskStealFastUnitTest();
+uint8_t* WorkerSpinSiteForTest();
+#endif
+
+}  // namespace s2pf

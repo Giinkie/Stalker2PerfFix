@@ -1,0 +1,26 @@
+# Build & compiler outputs
+src/Stalker2PerfFix/build/
+*.obj
+*.pdb
+*.res
+*.exp
+*.lib
+*.ilk
+*.rsp
+
+# Logs & local test outputs
+*.log
+bench/results/
+scratch/
+__pycache__/
+*.pyc
+
+# IDE / temp
+.vs/
+*.user
+*.suo
+
+# Release/test archives & traces/CSVs
+*.zip
+*.etl
+bench/stock_baseline/**/*.csv
