@@ -1,6 +1,6 @@
 # Porting & Fix Development Guide
 
-Workflow for profiling *S.T.A.L.K.E.R. 2: Heart of Chornobyl*, finding/porting UE 5.1.1 byte patterns, and verifying fixes.
+Workflow for profiling *S.T.A.L.K.E.R. 2: Heart of Chornobyl*, finding/porting UE 5.5.4 byte patterns, and verifying fixes.
 
 Baseline Steam build: `TimeDateStamp 0x2B1AEEBF`, `SizeOfImage 0xB954000` (`Stalker2-Win64-Shipping.exe`).
 

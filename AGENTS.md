@@ -3,7 +3,7 @@
 Orientation for AI coding agents and contributors working on **Stalker2HoCPerformanceFix** (`Stalker2PerfFix.dll`). Keep this file concise; **read [docs/STATUS.md](docs/STATUS.md) first when resuming in a new session** and consult `docs/` as needed.
 
 ## What This Repo Is
-- **Stalker2PerfFix**: a native Win64 C++20 DLL for *S.T.A.L.K.E.R. 2: Heart of Chornobyl* (custom Unreal Engine 5.1.1, verified Steam build `TimeDateStamp 0x2B1AEEBF` / `SizeOfImage 0xB954000`).
+- **Stalker2PerfFix**: a native Win64 C++20 DLL for *S.T.A.L.K.E.R. 2: Heart of Chornobyl* (custom Unreal Engine 5.5.4, verified Steam build `TimeDateStamp 0x2B1AEEBF` / `SizeOfImage 0xB954000`).
 - **Deployment route:** loads as `version.dll` next to `Stalker2-Win64-Shipping.exe` (forwarding all 17 exports to `System32\version.dll`).
 - **Coexisting DLL mods:** designed to coexist cleanly alongside:
   - **OptiScaler** (`dxgi.dll`)

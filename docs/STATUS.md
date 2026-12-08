@@ -10,7 +10,7 @@ Read this file together with [AGENTS.md](file:///i:/Stalker2HoCPerformanceFix/AG
 
 | Item | Verified Value |
 |---|---|
-| **Target game** | *S.T.A.L.K.E.R. 2: Heart of Chornobyl* v2.1.0 (custom UE 5.1.1, Steam `TimeDateStamp 0x2B1AEEBF`, `SizeOfImage 0x0B954000`, `ImageBase 0x140000000`) |
+| **Target game** | *S.T.A.L.K.E.R. 2: Heart of Chornobyl* v2.1.0 (custom UE 5.5.4, Steam `TimeDateStamp 0x2B1AEEBF`, `SizeOfImage 0x0B954000`, `ImageBase 0x140000000`) |
 | **Repo workspace** | `i:\Stalker2HoCPerformanceFix` (git committed at `2085604` -> `v1.0.0`) |
 | **Game `Win64` dir** | `i:\SteamLibrary\steamapps\common\S.T.A.L.K.E.R. 2 Heart of Chornobyl\Stalker2\Binaries\Win64` |
 | **Proxy & siblings** | Deploys as `version.dll` (17 exports -> `System32\version.dll`); coexists with **OptiScaler** (`dxgi.dll`), **S2AE** (`winmm.dll`), **UE4SS** (`dwmapi.dll`) |
@@ -124,7 +124,7 @@ Read this file together with [AGENTS.md](file:///i:/Stalker2HoCPerformanceFix/AG
 
 ## 5. Vendor Compatibility (AMD / NVIDIA / Intel)
 
-- All fixes operate purely through standard UE5.1.1 CVars and D3D12 interfaces; none contain AMD-only hacks or vendor-specific machine code.
+- All fixes operate purely through standard UE 5.5.4 CVars and D3D12 interfaces; none contain AMD-only hacks or vendor-specific machine code.
 - `r.CustomDepthEnableFastClear` (`exe+0x002B9D55`) clears UE5's generic `ETextureCreateFlags::NoFastClear` (`1 << 26`) flag — hardware fast clear works on AMD (HTile), NVIDIA (Z-Cull/Fast Clear), and Intel (HiZ/CCS).
 - UE5's `AsyncCompute` CVars gate on internal `GSupportsEfficientAsyncCompute` at runtime (though per Fix #6 testing, they are counterproductive on RX 580X + Windows WDDM).
 

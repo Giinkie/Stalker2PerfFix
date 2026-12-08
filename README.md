@@ -1,6 +1,6 @@
 # Stalker2PerfFix (`version.dll`)
 
-Native Win64 C++20 performance, frame-pacing, and stutter-reduction DLL mod for **S.T.A.L.K.E.R. 2: Heart of Chornobyl** (v2.1.0, custom Unreal Engine 5.1.1).
+Native Win64 C++20 performance, frame-pacing, and stutter-reduction DLL mod for **S.T.A.L.K.E.R. 2: Heart of Chornobyl** (v2.1.0, custom Unreal Engine 5.5.4).
 
 Built around one strict rule: **same image, same gameplay** — every enabled optimization preserves stock visuals, lighting, LODs, and gameplay semantics.
 
@@ -8,7 +8,7 @@ Built around one strict rule: **same image, same gameplay** — every enabled op
 
 ## Key Features
 
-- **Zero visual degradation by default** — activates **64 verified, zero-loss** UE 5.1.1 / D3D12 optimizations (plus 26 optional opt-in switches) disabled in the shipping executable.
+- **Zero visual degradation by default** — activates **64 verified, zero-loss** UE 5.5.4 / D3D12 optimizations (plus 26 optional opt-in switches) disabled in the shipping executable.
 - **No external mod loaders required** — drops in as `version.dll` next to `Stalker2-Win64-Shipping.exe` (forwarding all 17 exports to `System32\version.dll`).
 - **Fail-safe signature scanning** — locates every CVar, struct offset, and hook via `.text` / `.rdata` / `.data` byte patterns rather than fragile hardcoded offsets. Any mismatch disables that single fix cleanly with a log entry.
 - **Clean sibling mod coexistence** — never conflicts with **OptiScaler** (`dxgi.dll`), **S2AE** (`winmm.dll`), or **UE4SS** (`dwmapi.dll`), and automatically yields if another `Engine.ini` or `.pak` mod sets a different value for a tracked CVar.

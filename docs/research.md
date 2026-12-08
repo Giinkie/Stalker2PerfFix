@@ -48,7 +48,7 @@ Additional confirmed `.rdata` anchors (to inspect once CPU traces confirm hotspo
 
 ## 2. Stage 2 Candidate Shortlist (Pending CPU Profiling & A/B Verification)
 1. **CPU Hotspot Profiling First (`tools/Profile-CPU.ps1`):** capture a 25s WPR CPU trace in a CPU-heavy hub (Zalissya / Rostok) and traversal hitches to identify top actual main-thread / render-thread / GC / streaming functions in S.T.A.L.K.E.R. 2.
-2. **Low-risk UE5 render candidate (`r.GPUScene.ParallelUpdate`):** verified `0` in stock; investigate readers of `0x14A1338A0` and thread-safety in UE 5.1.1's `FGPUScene::Update` before enabling.
+2. **Low-risk UE5 render candidate (`r.GPUScene.ParallelUpdate`):** verified `0` in stock; investigate readers of `0x14A1338A0` and thread-safety in UE 5.5.4's `FGPUScene::Update` before enabling.
 3. **GC / Streaming hitch candidates:** `gc.TimeBetweenPurgingPendingKillObjects` / GC timing & `s.UnregisterComponentsTimeLimit` / `StreamOutEndPlaySlice`-style frame-budget slicing if WPR shows GC or level-streaming hitches.
 4. **Already handled by stock S.T.A.L.K.E.R. 2 (skip):** `d3d12.AllowPoolAllocateIndirectArgBuffers=1` and `r.RDG.ParallelExecute=2` are already enabled out of the box.
 
