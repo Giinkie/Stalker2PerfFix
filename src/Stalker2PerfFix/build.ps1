@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds Stalker2PerfFix.dll (version.dll proxy) and optionally compiles + runs the offline self-test.
+  Builds Stalker2PerfFix.dll (version.dll proxy) and Stalker2PerfFix.asi (ASI plugin), and optionally compiles + runs the offline self-test.
 #>
 param(
     [switch]$Debug,
@@ -65,7 +65,7 @@ function Get-Sources([string[]]$Skip) {
     return $list.ToArray()
 }
 
-function New-VersionResource([string]$RcPath) {
+function New-VersionResource([string]$RcPath, [string]$Description, [string]$OriginalFilename) {
     $common = Join-Path $PSScriptRoot 'src\core\common.h'
     $commonText = Get-Content -LiteralPath $common -Raw
     $ver = ([regex]::Match($commonText, '#define\s+S2PF_VERSION\s+"([^"]+)"')).Groups[1].Value
@@ -87,10 +87,10 @@ function New-VersionResource([string]$RcPath) {
         '    BLOCK "040904b0"',
         '    BEGIN',
         '      VALUE "CompanyName", "Stalker2HoCPerformanceFix"',
-        '      VALUE "FileDescription", "S.T.A.L.K.E.R. 2 Performance Fix (version.dll proxy)"',
+        "      VALUE `"FileDescription`", `"$Description`"",
         "      VALUE `"FileVersion`", `"$ver$sfx`"",
         '      VALUE "InternalName", "Stalker2PerfFix"',
-        '      VALUE "OriginalFilename", "version.dll"',
+        "      VALUE `"OriginalFilename`", `"$OriginalFilename`"",
         '      VALUE "ProductName", "S.T.A.L.K.E.R. 2 HoC Performance Fix"',
         "      VALUE `"ProductVersion`", `"$ver$sfx`"",
         '    END',
@@ -107,35 +107,46 @@ function New-VersionResource([string]$RcPath) {
 $vcvars = Find-VcVars
 $out = if ($OutDir) { $OutDir } else { Join-Path $PSScriptRoot 'build' }
 $obj = Join-Path $out 'obj'
-New-Item -ItemType Directory -Force $out, $obj | Out-Null
+$objAsi = Join-Path $out 'obj_asi'
+New-Item -ItemType Directory -Force $out, $obj, $objAsi | Out-Null
 
 $opt = if ($Debug) { '/Od /MTd /D_DEBUG' } else { '/O2 /GL /MT /DNDEBUG' }
 $ltcg = if ($Debug) { '' } else { '/LTCG' }
 
 $sources = Get-Sources @()
-$objs = @("$obj\proxy_stubs.obj", "$obj\version.res") + ($sources | ForEach-Object {
+$proxyObjs = @("$obj\proxy_stubs.obj", "$obj\version.res") + ($sources | ForEach-Object {
     "$obj\" + [IO.Path]::GetFileNameWithoutExtension($_) + '.obj'
 })
+$sharedObjs = @($sources | Where-Object { $_ -ne 'src\core\main.cpp' -and $_ -ne 'src\core\proxy.cpp' } | ForEach-Object {
+    "$obj\" + [IO.Path]::GetFileNameWithoutExtension($_) + '.obj'
+})
+$asiObjs = @("$objAsi\main.obj", "$objAsi\version_asi.res") + $sharedObjs
 
-New-VersionResource (Join-Path $obj 'version.rc')
+New-VersionResource (Join-Path $obj 'version.rc') 'S.T.A.L.K.E.R. 2 Performance Fix (version.dll proxy)' 'version.dll'
+New-VersionResource (Join-Path $objAsi 'version_asi.rc') 'S.T.A.L.K.E.R. 2 Performance Fix (ASI plugin)' 'Stalker2PerfFix.asi'
 $srcRsp = Join-Path $obj 'sources.rsp'
 $objRsp = Join-Path $obj 'objects.rsp'
+$asiObjRsp = Join-Path $objAsi 'objects_asi.rsp'
 [IO.File]::WriteAllLines($srcRsp, [string[]]$sources)
-[IO.File]::WriteAllLines($objRsp, [string[]]$objs)
+[IO.File]::WriteAllLines($objRsp, [string[]]$proxyObjs)
+[IO.File]::WriteAllLines($asiObjRsp, [string[]]$asiObjs)
 
 $buildCmd = @(
     "call `"$vcvars`" >nul",
     "cd /d `"$PSScriptRoot`"",
     "ml64 /nologo /c /Fo`"$obj\proxy_stubs.obj`" src\core\proxy_stubs.asm",
     "rc /nologo /fo `"$obj\version.res`" `"$obj\version.rc`"",
+    "rc /nologo /fo `"$objAsi\version_asi.res`" `"$objAsi\version_asi.rc`"",
     "cl /nologo /MP /std:c++20 $opt /EHsc /W4 /WX /permissive- /Zi /DUNICODE /D_UNICODE /Isrc\core /c `"@$srcRsp`" /Fo`"$obj\\`" /Fd`"$obj\\`"",
-    "link /nologo /DLL $ltcg /DEF:Stalker2PerfFix.def /OUT:`"$out\Stalker2PerfFix.dll`" /PDB:`"$out\Stalker2PerfFix.pdb`" /DEBUG /OPT:REF /OPT:ICF `"@$objRsp`" kernel32.lib"
+    "cl /nologo /std:c++20 $opt /EHsc /W4 /WX /permissive- /Zi /DUNICODE /D_UNICODE /DS2PF_ASI_BUILD /Isrc\core /c src\core\main.cpp /Fo`"$objAsi\main.obj`" /Fd`"$objAsi\\`"",
+    "link /nologo /DLL $ltcg /DEF:Stalker2PerfFix.def /OUT:`"$out\Stalker2PerfFix.dll`" /PDB:`"$out\Stalker2PerfFix.pdb`" /DEBUG /OPT:REF /OPT:ICF `"@$objRsp`" kernel32.lib",
+    "link /nologo /DLL $ltcg /OUT:`"$out\Stalker2PerfFix.asi`" /PDB:`"$out\Stalker2PerfFix_asi.pdb`" /DEBUG /OPT:REF /OPT:ICF `"@$asiObjRsp`" kernel32.lib"
 ) -join ' && '
 
 Invoke-BelowNormal { cmd /c $buildCmd }
 if ($LASTEXITCODE -ne 0) { throw "build failed ($LASTEXITCODE)" }
 
-Get-Item (Join-Path $out 'Stalker2PerfFix.dll') | Select-Object Name, Length, LastWriteTime
+Get-Item (Join-Path $out 'Stalker2PerfFix.dll'), (Join-Path $out 'Stalker2PerfFix.asi') | Select-Object Name, Length, LastWriteTime
 
 if ($SelfTest) {
     if (-not $Exe) {

@@ -7,6 +7,7 @@
 namespace s2pf {
 namespace {
 
+HANDLE g_instanceEvent = nullptr;
 HANDLE g_stopEvent = nullptr;
 HANDLE g_monitorThread = nullptr;
 std::wstring g_iniPath;
@@ -43,6 +44,11 @@ void LogSiblingMods(const std::wstring& binDir)
         const wchar_t* dll;
         const char* modName;
     } siblings[] = {
+#ifdef S2PF_ASI_BUILD
+        {L"version.dll", "version.dll"},
+        {L"dsound.dll", "ASI Loader (dsound.dll)"},
+        {L"winhttp.dll", "ASI Loader (winhttp.dll)"},
+#endif
         {L"dxgi.dll", "OptiScaler (dxgi.dll)"},
         {L"winmm.dll", "S2AE (winmm.dll)"},
         {L"dwmapi.dll", "UE4SS (dwmapi.dll)"},
@@ -75,12 +81,47 @@ void InitForGame(HMODULE selfModule)
 {
     if (g_initialized.exchange(true)) return;
 
-    const std::wstring selfPath = ModulePath(selfModule);
-    const std::wstring binDir = DirName(selfPath);
-    g_iniPath = binDir + L"\\Stalker2PerfFix.ini";
+    const std::wstring selfDir = DirName(ModulePath(selfModule));
+    const std::wstring exeDir = DirName(ModulePath(nullptr));
+    const DWORD pid = GetCurrentProcessId();
 
-    OpenLog(binDir + L"\\Stalker2PerfFix.log");
+    wchar_t eventName[64] = {};
+    swprintf_s(eventName, L"Local\\Stalker2PerfFix_Active_%lu", pid);
+    SetLastError(ERROR_SUCCESS);
+    g_instanceEvent = CreateEventW(nullptr, TRUE, FALSE, eventName);
+    if (g_instanceEvent && GetLastError() == ERROR_ALREADY_EXISTS) {
+        CloseHandle(g_instanceEvent);
+        g_instanceEvent = nullptr;
+        if (_wcsicmp(selfDir.c_str(), exeDir.c_str()) != 0) {
+            OpenLog(selfDir + L"\\Stalker2PerfFix.log");
+            Log("[core] Stalker2PerfFix is already active in this process (PID %lu); skipping duplicate initialization (remove either version.dll or Stalker2PerfFix.asi)",
+                pid);
+            CloseLog();
+        }
+        g_initialized.store(false);
+        return;
+    }
+
+#ifdef S2PF_ASI_BUILD
+    std::wstring workDir = selfDir;
+    bool usedExeFallback = false;
+    if (!FileExists(selfDir + L"\\Stalker2PerfFix.ini") &&
+        _wcsicmp(selfDir.c_str(), exeDir.c_str()) != 0 &&
+        FileExists(exeDir + L"\\Stalker2PerfFix.ini")) {
+        workDir = exeDir;
+        usedExeFallback = true;
+    }
+    g_iniPath = workDir + L"\\Stalker2PerfFix.ini";
+    OpenLog(workDir + L"\\Stalker2PerfFix.log");
+    Log("[core] Stalker2PerfFix v%s%s initialized (mode: asi)", S2PF_VERSION, S2PF_RELEASE_SUFFIX);
+    if (usedExeFallback) {
+        Log("[core] using Stalker2PerfFix.ini from game Win64 directory");
+    }
+#else
+    g_iniPath = selfDir + L"\\Stalker2PerfFix.ini";
+    OpenLog(selfDir + L"\\Stalker2PerfFix.log");
     Log("[core] Stalker2PerfFix v%s%s initialized (proxy: version.dll)", S2PF_VERSION, S2PF_RELEASE_SUFFIX);
+#endif
 
     GameModule mod{};
     if (!ParseModule(mod, nullptr)) {
@@ -92,7 +133,7 @@ void InitForGame(HMODULE selfModule)
     LogDebug("[core] sections: .text=0x%zX .rdata=0x%zX .data=0x%zX",
              mod.text.Size(), mod.rdata.Size(), mod.data.Size());
 
-    LogSiblingMods(binDir);
+    LogSiblingMods(exeDir);
 
     Config cfg{};
     if (LoadConfig(g_iniPath, cfg)) {
@@ -130,6 +171,11 @@ void ShutdownForGame(bool processTerminating)
 
     ShutdownAllFixes();
     CloseLog();
+
+    if (g_instanceEvent) {
+        CloseHandle(g_instanceEvent);
+        g_instanceEvent = nullptr;
+    }
 }
 
 }  // namespace
@@ -140,7 +186,9 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
     switch (ul_reason_for_call) {
     case DLL_PROCESS_ATTACH: {
         DisableThreadLibraryCalls(hModule);
+#ifndef S2PF_ASI_BUILD
         if (!s2pf::ResolveVersionProxy()) return FALSE;
+#endif
 
         const std::wstring hostName = s2pf::BaseName(s2pf::ModulePath(nullptr));
         if (_wcsicmp(hostName.c_str(), L"Stalker2-Win64-Shipping.exe") == 0) {

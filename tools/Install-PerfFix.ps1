@@ -1,11 +1,13 @@
 <#
 .SYNOPSIS
-  Safely deploys or uninstalls Stalker2PerfFix (version.dll + Stalker2PerfFix.ini) in the game's Win64 folder.
+  Safely deploys or uninstalls Stalker2PerfFix (version.dll + Stalker2PerfFix.ini, or -Asi Stalker2PerfFix.asi) in the game's Win64 folder.
 #>
 [CmdletBinding()]
 param(
     [switch]$Uninstall,
     [switch]$ForceIni,
+    [switch]$Asi,
+    [string]$AsiDir = 'plugins',
     [string]$BuildDir,
     [string]$GameDir
 )
@@ -23,6 +25,54 @@ $game = Get-Stalker2Game -GameDir $GameDir
 $proxyDst = $game.ProxyTarget
 $proxyBak = "$proxyDst.bak"
 $iniDst = $game.IniTarget
+
+if ($Asi) {
+    $targetAsiDir = if ([IO.Path]::IsPathRooted($AsiDir)) { $AsiDir } else { Join-Path $game.BinDir $AsiDir }
+    $asiDst = Join-Path $targetAsiDir 'Stalker2PerfFix.asi'
+    $asiIniDst = Join-Path $targetAsiDir 'Stalker2PerfFix.ini'
+
+    if ($Uninstall) {
+        if (Test-Path -LiteralPath $asiDst) {
+            Remove-Item -LiteralPath $asiDst -Force
+            Write-Host "Removed $asiDst"
+        }
+        if (Test-Path -LiteralPath $asiIniDst) {
+            Remove-Item -LiteralPath $asiIniDst -Force
+            Write-Host "Removed $asiIniDst"
+        }
+        exit 0
+    }
+
+    $resolvedBuild = if ($BuildDir) { $BuildDir } else { Join-Path $repoRoot 'src\Stalker2PerfFix\build' }
+    $asiSrc = Join-Path $resolvedBuild 'Stalker2PerfFix.asi'
+    $iniSrc = Join-Path $repoRoot 'src\Stalker2PerfFix\Stalker2PerfFix.ini'
+
+    if (-not (Test-Path -LiteralPath $asiSrc)) {
+        throw "Built ASI not found at $asiSrc. Run src\Stalker2PerfFix\build.ps1 first."
+    }
+    if (-not (Test-Path -LiteralPath $iniSrc)) {
+        throw "Default INI not found at $iniSrc."
+    }
+
+    New-Item -ItemType Directory -Force $targetAsiDir | Out-Null
+    Copy-Item -LiteralPath $asiSrc -Destination $asiDst -Force
+    Write-Host "Deployed $asiSrc -> $asiDst"
+
+    if ($ForceIni -or -not (Test-Path -LiteralPath $asiIniDst)) {
+        Copy-Item -LiteralPath $iniSrc -Destination $asiIniDst -Force
+        Write-Host "Deployed $iniSrc -> $asiIniDst"
+    } else {
+        Write-Host "Preserved existing $asiIniDst (pass -ForceIni to overwrite)"
+    }
+
+    if (Test-Path -LiteralPath $proxyDst) {
+        $info = (Get-Item -LiteralPath $proxyDst).VersionInfo
+        if ($info.InternalName -eq 'Stalker2PerfFix') {
+            Write-Warning "Stalker2PerfFix is ALSO installed as $proxyDst. Remove one copy so only a single instance loads."
+        }
+    }
+    exit 0
+}
 
 if ($Uninstall) {
     if (Test-Path -LiteralPath $proxyDst) {

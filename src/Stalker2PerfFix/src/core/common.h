@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#define S2PF_VERSION "1.0.0"
+#define S2PF_VERSION "1.0.1"
 #define S2PF_RELEASE_SUFFIX ""
 
 namespace s2pf {

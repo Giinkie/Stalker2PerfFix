@@ -1,6 +1,6 @@
-# Stalker2PerfFix (`version.dll`)
+# Stalker2PerfFix (`version.dll` / `Stalker2PerfFix.asi`)
 
-Native Win64 C++20 performance, frame-pacing, and stutter-reduction DLL mod for **S.T.A.L.K.E.R. 2: Heart of Chornobyl** (v2.1.0, custom Unreal Engine 5.5.4).
+Native Win64 C++20 performance, frame-pacing, and stutter-reduction DLL/ASI mod for **S.T.A.L.K.E.R. 2: Heart of Chornobyl** (v2.1.0, custom Unreal Engine 5.5.4).
 
 Built around one strict rule: **same image, same gameplay** — every enabled optimization preserves stock visuals, lighting, LODs, and gameplay semantics.
 
@@ -9,11 +9,13 @@ Built around one strict rule: **same image, same gameplay** — every enabled op
 ## Key Features
 
 - **Zero visual degradation by default** — activates **64 verified, zero-loss** UE 5.5.4 / D3D12 optimizations (plus 26 optional opt-in switches) disabled in the shipping executable.
-- **No external mod loaders required** — drops in as `version.dll` next to `Stalker2-Win64-Shipping.exe` (forwarding all 17 exports to `System32\version.dll`).
+- **Two drop-in editions (`v1.0.1`):**
+  - **Main (`version.dll` proxy):** no external mod loaders required — forwards all 17 exports to `System32\version.dll`.
+  - **Dedicated ASI (`Stalker2PerfFix.asi`):** zero-export pure plugin (`KERNEL32.dll` only) for **OptiScaler**, **OptiScaler forks**, or **Ultimate ASI Loader** when another mod already occupies `version.dll` (e.g., *Environment Bullet Ricochets*).
 - **Fail-safe signature scanning** — locates every CVar, struct offset, and hook via `.text` / `.rdata` / `.data` byte patterns rather than fragile hardcoded offsets. Any mismatch disables that single fix cleanly with a log entry.
-- **Clean sibling mod coexistence** — never conflicts with **OptiScaler** (`dxgi.dll`), **S2AE** (`winmm.dll`), or **UE4SS** (`dwmapi.dll`), and automatically yields if another `Engine.ini` or `.pak` mod sets a different value for a tracked CVar.
+- **Clean sibling mod coexistence & duplicate-load guard** — never conflicts with **OptiScaler** (`dxgi.dll`), **S2AE** (`winmm.dll`), or **UE4SS** (`dwmapi.dll`), automatically yields if another `Engine.ini` or `.pak` mod sets a different value for a tracked CVar, and safely skips double-initialization if both `version.dll` and `.asi` are accidentally present.
 - **Live 1-second INI hot-reload** — toggle `Enabled=0` or edit settings in `Stalker2PerfFix.ini` at any time without restarting the game.
-- **Vendor-agnostic & Proton/Linux ready** — works on AMD, NVIDIA, and Intel GPUs on Windows, and on Linux/Steam Deck via `WINEDLLOVERRIDES="version=n,b" %command%`.
+- **Vendor-agnostic & Proton/Linux ready** — works on AMD, NVIDIA, and Intel GPUs on Windows, and on Linux/Steam Deck via `WINEDLLOVERRIDES`.
 
 ---
 
@@ -44,29 +46,63 @@ All measurements were captured with **Intel PresentMon v2** on real gameplay tra
 
 ## Installation
 
-### Manual (Recommended)
+Choose **either** Option 1 (`version.dll`) **or** Option 2 (`Stalker2PerfFix.asi`) — do not keep both installed at the same time (if both are present, the second copy automatically logs a warning and disables itself).
+
+### Option 1: Standard `version.dll` (Recommended if no other mod uses `version.dll`)
+
+**Manual:**
 1. Open your game binary folder:  
    `<GameFolder>\Stalker2\Binaries\Win64\` (next to `Stalker2-Win64-Shipping.exe`)
-2. Extract `version.dll` and `Stalker2PerfFix.ini` from `Stalker2PerfFix_v1.0.0.zip` into that `Win64` folder.
+2. Extract `version.dll` and `Stalker2PerfFix.ini` from `Stalker2PerfFix_v1.0.1.zip` into that `Win64` folder.
 
-### Vortex / Mod Organizer 2
-- Install `Stalker2PerfFix_v1.0.0.zip` directly — the archive root is already structured as `Stalker2\Binaries\Win64\`.
+**Vortex / Mod Organizer 2:**
+- Install `Stalker2PerfFix_v1.0.1.zip` directly — the archive root is already structured as `Stalker2\Binaries\Win64\`.
 
-### Linux / Steam Deck (Proton / Wine)
-Set the Steam Launch Options to:
+**Linux / Steam Deck (Proton / Wine):**
 ```text
 WINEDLLOVERRIDES="version=n,b" %command%
 ```
-*(If using OptiScaler/S2AE/UE4SS alongside it, add them to the same override, e.g. `WINEDLLOVERRIDES="version,dxgi,winmm,dwmapi=n,b" %command%`.)*
+*(Add siblings to the same list if installed, e.g. `WINEDLLOVERRIDES="version,dxgi,winmm,dwmapi=n,b" %command%`.)*
+
+---
+
+### Option 2: ASI Edition (`Stalker2PerfFix.asi`) — for `version.dll` conflicts
+
+Use `Stalker2PerfFix_ASI_v1.0.1.zip` if another mod already uses `version.dll` (such as *Environment Bullet Ricochets*). Keep `Stalker2PerfFix.ini` in the same folder as `Stalker2PerfFix.asi` (or in `Win64\` — ASI mode also checks `Win64\Stalker2PerfFix.ini` as a fallback).
+
+> [!IMPORTANT]
+> Do **not** rename the file with `-loadlate` (e.g. `Stalker2PerfFix-loadlate.asi`). Startup-only optimizations (such as Nanite Reserved Resources and IoDispatcher cache/buffer sizing) must initialize before UE5 starts the renderer and I/O dispatcher.
+
+#### Method A — Via OptiScaler & OptiScaler Forks
+1. **Where to put `Stalker2PerfFix.asi` + `Stalker2PerfFix.ini`:**
+   - **Standard OptiScaler:** place both files in `<GameFolder>\Stalker2\Binaries\Win64\plugins\` *(you can install `Stalker2PerfFix_ASI_v1.0.1.zip` directly via Vortex / MO2 for this path)*.
+   - **OptiScaler forks / custom `OptiDllPath` builds (e.g. HelixSR / fork builds where `[Plugins] Path = auto` defaults to `.\OptiScaler\plugins\`):** place both files in `<GameFolder>\Stalker2\Binaries\Win64\OptiScaler\plugins\` (next to `OptiPatcher.asi` if present, or whichever folder `[Plugins] -> Path` points to in `OptiScaler.ini`).
+2. **Enable ASI loading in `OptiScaler.ini`:**
+   ```ini
+   [Plugins]
+   LoadAsiPlugins = true
+   ```
+
+#### Method B — Via Ultimate ASI Loader (x64) (No OptiScaler required)
+1. Keep the other mod's `version.dll` in `<GameFolder>\Stalker2\Binaries\Win64\`.
+2. Download **Ultimate ASI Loader (x64)** (`dinput8-x64.zip` from ThirteenAG's GitHub), extract it into `<GameFolder>\Stalker2\Binaries\Win64\`, and rename the loader DLL to **`dsound.dll`** (or **`winhttp.dll`** — both are direct game imports and avoid **OptiScaler** `dxgi.dll`, **S2AE** `winmm.dll`, and **UE4SS** `dwmapi.dll`).
+3. Place `Stalker2PerfFix.asi` and `Stalker2PerfFix.ini` in `<GameFolder>\Stalker2\Binaries\Win64\plugins\` (or `Win64\scripts\`, or directly in `Win64\`).
+4. **Linux / Steam Deck (Proton):**
+   ```text
+   WINEDLLOVERRIDES="version,dsound=n,b" %command%
+   ```
 
 ### Verify It Loaded
-After launching the game, open `Stalker2\Binaries\Win64\Stalker2PerfFix.log`. You should see `[core] Stalker2PerfFix v1.0.0 initialized (proxy: version.dll)` and `[core] game build verified`.
+After launching the game, open `Stalker2PerfFix.log` next to your DLL/ASI (or in `Win64\`). You should see:
+- Main edition: `[core] Stalker2PerfFix v1.0.1 initialized (proxy: version.dll)` and `[core] game build verified`
+- ASI edition: `[core] Stalker2PerfFix v1.0.1 initialized (mode: asi)` and `[core] game build verified`
 
 ---
 
 ## Uninstallation
 
-- Remove `version.dll`, `Stalker2PerfFix.ini`, `Stalker2PerfFix.log`, and `Stalker2PerfFix-hitches.csv` from `Stalker2\Binaries\Win64\`.
+- **Main (`version.dll`):** Remove `version.dll`, `Stalker2PerfFix.ini`, `Stalker2PerfFix.log`, and `Stalker2PerfFix-hitches.csv` from `Stalker2\Binaries\Win64\`.
+- **ASI (`Stalker2PerfFix.asi`):** Remove `Stalker2PerfFix.asi`, `Stalker2PerfFix.ini`, `Stalker2PerfFix.log`, and `Stalker2PerfFix-hitches.csv` from your `plugins\` (or `OptiScaler\plugins\`) folder.
 - Or temporarily disable everything live (without removing files) by setting `Enabled=0` under `[General]` in `Stalker2PerfFix.ini`.
 
 ---
@@ -85,17 +121,27 @@ Every option is documented inside [Stalker2PerfFix.ini](src/Stalker2PerfFix/Stal
 Requires Windows x64, **Visual Studio 2022+ Build Tools** (`Desktop development with C++`), PowerShell 5.1+, and Python 3 (stdlib only).
 
 ```powershell
-# Compile Release DLL (zero warnings /W4 /WX) and run full offline PE self-test suite (99 checks)
+# Compile Release DLL + ASI (zero warnings /W4 /WX) and run full offline PE self-test suite (99 checks)
 powershell -ExecutionPolicy Bypass -File src\Stalker2PerfFix\build.ps1 -SelfTest
 
 # Verify all 140 byte patterns against tools/pattern-baseline.tsv
 python tools\find_patterns.py
 
-# Deploy to detected Steam installation (while game is closed)
+# Deploy version.dll + Stalker2PerfFix.ini to detected Steam installation (while game is closed)
 powershell -ExecutionPolicy Bypass -File tools\Install-PerfFix.ps1
+
+# Or deploy ASI edition to Win64\plugins\ (pass -AsiDir 'OptiScaler\plugins' for OptiScaler forks)
+powershell -ExecutionPolicy Bypass -File tools\Install-PerfFix.ps1 -Asi
 ```
 
 See [docs/fix-index.md](docs/fix-index.md), [docs/STATUS.md](docs/STATUS.md), and [docs/porting.md](docs/porting.md) for architecture details and benchmark methodology.
+
+---
+
+## Credits & References
+
+- Architecture, signature-validation discipline, PresentMon/`HitchLedger` benchmarking methodology, and `GpuSceneParallelUpload` / `UploadMemoryKeep` / `GcPassAfterBusy` / `StreamGranularity` patterns were inspired by **[OblivionRemasteredPerformanceFix](https://github.com/LTSharpe/OblivionRemasteredPerformanceFix)** by LTSharpe.
+- Benchmarked with **Intel PresentMon v2**.
 
 ---
 

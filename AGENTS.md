@@ -4,7 +4,9 @@ Orientation for AI coding agents and contributors working on **Stalker2HoCPerfor
 
 ## What This Repo Is
 - **Stalker2PerfFix**: a native Win64 C++20 DLL for *S.T.A.L.K.E.R. 2: Heart of Chornobyl* (custom Unreal Engine 5.5.4, verified Steam build `TimeDateStamp 0x2B1AEEBF` / `SizeOfImage 0xB954000`).
-- **Deployment route:** loads as `version.dll` next to `Stalker2-Win64-Shipping.exe` (forwarding all 17 exports to `System32\version.dll`).
+- **Deployment routes:**
+  - Main edition: loads as `version.dll` next to `Stalker2-Win64-Shipping.exe` (forwarding all 17 exports to `System32\version.dll`).
+  - ASI edition (`S2PF_ASI_BUILD`): compiles as `Stalker2PerfFix.asi` (zero exports, `KERNEL32.dll` only) for **OptiScaler**, **OptiScaler forks**, or **Ultimate ASI Loader** (`dsound.dll`/`winhttp.dll`) when another mod already occupies `version.dll`. A process-scoped named event prevents double initialization if both are present.
 - **Coexisting DLL mods:** designed to coexist cleanly alongside:
   - **OptiScaler** (`dxgi.dll`)
   - **S2AE** (`winmm.dll`)
@@ -21,7 +23,7 @@ Orientation for AI coding agents and contributors working on **Stalker2HoCPerfor
 Needs Windows x64, VS 2022+ Build Tools (`Desktop development with C++`), PowerShell 5.1+, and Python 3 (stdlib only).
 
 ```powershell
-# Build DLL + run offline self-test against mapped Stalker2-Win64-Shipping.exe (no game launch)
+# Build DLL + ASI + run offline self-test against mapped Stalker2-Win64-Shipping.exe (no game launch)
 powershell -ExecutionPolicy Bypass -File src\Stalker2PerfFix\build.ps1 -SelfTest
 
 # Build against an explicit exe path
@@ -30,7 +32,7 @@ powershell -ExecutionPolicy Bypass -File src\Stalker2PerfFix\build.ps1 -SelfTest
 # Scan byte patterns across src/Stalker2PerfFix/src vs tools/pattern-baseline.tsv
 python tools\find_patterns.py
 
-# Deploy version.dll + Stalker2PerfFix.ini to game Win64 folder (or -Uninstall)
+# Deploy version.dll + Stalker2PerfFix.ini to game Win64 folder (or -Uninstall; add -Asi [-AsiDir ...] for ASI build)
 powershell -ExecutionPolicy Bypass -File tools\Install-PerfFix.ps1
 ```
 

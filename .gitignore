@@ -24,3 +24,7 @@ __pycache__/
 *.zip
 *.etl
 bench/stock_baseline/**/*.csv
+
+# Local AI agent skills (let contributors/agents choose their own)
+.agents/
+skills-lock.json
