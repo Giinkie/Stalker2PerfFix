@@ -336,11 +336,11 @@ uint8_t* TaskStealFastCallSiteForTest()
     return g_callSite;
 }
 
-bool TaskStealFastVerifyKnownAddrsForTest(const uint8_t* base)
+bool TaskStealFastVerifyDynamicForTest(const GameModule& game)
 {
-    return base &&
-           g_callSite == base + 0x031A91B2u &&
-           reinterpret_cast<const void*>(g_origTrySteal) == base + 0x02546242u &&
+    return game.base &&
+           game.text.Contains(g_callSite, 5) &&
+           game.text.Contains(reinterpret_cast<const void*>(g_origTrySteal), 16) &&
            g_offRegistry == 0x0A0550u &&
            g_offStealState == 0x0A0558u &&
            g_offQueuesArr == 0x5A00u &&

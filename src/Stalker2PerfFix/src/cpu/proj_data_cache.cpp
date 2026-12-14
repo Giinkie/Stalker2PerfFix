@@ -417,19 +417,22 @@ uint8_t* ProjDataCacheCallSiteForTest()
     return g_callSite;
 }
 
-bool ProjDataCacheVerifyKnownAddrsForTest(const uint8_t* base)
+bool ProjDataCacheVerifyDynamicForTest(const GameModule& game)
 {
-    return base &&
-           g_callSite == base + 0x0215D3BBu &&
+    return game.base &&
+           game.text.Contains(g_callSite, 6) &&
+           game.text.Contains(g_defaultGetCamCacheFn, 16) &&
            g_offVtblGetProjData == 0x378u &&
            g_offPlayerController == 0x30u &&
            g_offCameraManager == 0x368u &&
            g_offVtblGetCamCache == 0x7A0u &&
            g_offCameraCachePov == 0x17C0u &&
-           g_defaultGetCamCacheFn == base + 0x02000E58u &&
-           reinterpret_cast<uintptr_t>(g_cachedViewLocalPlayer) == reinterpret_cast<uintptr_t>(base + 0x0A23A4A8u) &&
-           reinterpret_cast<uintptr_t>(g_cachedViewFlag) == reinterpret_cast<uintptr_t>(base + 0x0A23A4E8u) &&
-           reinterpret_cast<uintptr_t>(g_frameCounter) == reinterpret_cast<uintptr_t>(base + 0x09FD16E0u);
+           game.data.Contains(g_cachedViewLocalPlayer, sizeof(void*)) &&
+           game.data.Contains(g_cachedViewFlag, sizeof(uint8_t)) &&
+           game.data.Contains(g_frameCounter, sizeof(uint64_t)) &&
+           static_cast<const volatile void*>(g_cachedViewLocalPlayer) != static_cast<const volatile void*>(g_cachedViewFlag) &&
+           static_cast<const volatile void*>(g_cachedViewLocalPlayer) != static_cast<const volatile void*>(g_frameCounter) &&
+           static_cast<const volatile void*>(g_cachedViewFlag) != static_cast<const volatile void*>(g_frameCounter);
 }
 
 namespace {

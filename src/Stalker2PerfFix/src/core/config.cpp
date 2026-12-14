@@ -216,6 +216,22 @@ bool ParseBatchStreamKey(const std::string& key, const std::string& val, Config&
     return true;
 }
 
+bool ParseV110Key(const std::string& key, const std::string& val, Config& out)
+{
+    if (key == "navquerypriority") {
+        out.navQueryPriority = ParseBool(val, out.navQueryPriority);
+    } else if (key == "chaosoptimizedaabb") {
+        out.chaosOptimizedAabb = ParseBool(val, out.chaosOptimizedAabb);
+    } else if (key == "halfresdepthfastclear") {
+        out.halfResDepthFastClear = ParseBool(val, out.halfResDepthFastClear);
+    } else if (key == "wpasyncstreamingpriority") {
+        out.wpAsyncStreamingPriority = ParseBool(val, out.wpAsyncStreamingPriority);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 const Config& ActiveConfig()
@@ -402,8 +418,9 @@ bool LoadConfig(const std::wstring& path, Config& out)
             } else if (key == "limittexturepooltovram") {
                 out.limitTexturePoolToVram = ParseBool(val, out.limitTexturePoolToVram);
             } else {
-                if (!ParseMemoryKey(key, val, out) && !ParseSubsystemsKey(key, val, out)) {
-                    ParseBatchStreamKey(key, val, out);
+                if (!ParseMemoryKey(key, val, out) && !ParseSubsystemsKey(key, val, out) &&
+                    !ParseBatchStreamKey(key, val, out)) {
+                    ParseV110Key(key, val, out);
                 }
             }
         } else if (section == "streaming") {
@@ -420,6 +437,8 @@ bool LoadConfig(const std::wstring& path, Config& out)
             ParseSubsystemsKey(key, val, out);
         } else if (section == "batchstream") {
             ParseBatchStreamKey(key, val, out);
+        } else if (section == "v110") {
+            ParseV110Key(key, val, out);
         } else if (section == "gc") {
             if (key == "gcdefermaxseconds") {
                 out.gcDeferMaxSeconds = std::clamp(ParseInt(val, out.gcDeferMaxSeconds), 0, 60);

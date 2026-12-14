@@ -3,7 +3,7 @@
 Orientation for AI coding agents and contributors working on **Stalker2HoCPerformanceFix** (`Stalker2PerfFix.dll`). Keep this file concise; **read [docs/STATUS.md](docs/STATUS.md) first when resuming in a new session** and consult `docs/` as needed.
 
 ## What This Repo Is
-- **Stalker2PerfFix**: a native Win64 C++20 DLL for *S.T.A.L.K.E.R. 2: Heart of Chornobyl* (custom Unreal Engine 5.5.4, verified Steam build `TimeDateStamp 0x2B1AEEBF` / `SizeOfImage 0xB954000`).
+- **Stalker2PerfFix**: a native Win64 C++20 DLL for *S.T.A.L.K.E.R. 2: Heart of Chornobyl* (custom Unreal Engine 5.5.4; version-independent dynamic pattern scanner verified on Steam `0xB3C6C8B4` / `0xB95C000`, Steam v2.1.0 `0x2B1AEEBF` / `0xB954000`, and Xbox/MS Store WinGDK `0xBCFCD877` / `0xAD8C000`).
 - **Deployment routes:**
   - Main edition: loads as `version.dll` next to `Stalker2-Win64-Shipping.exe` (forwarding all 17 exports to `System32\version.dll`).
   - ASI edition (`S2PF_ASI_BUILD`): compiles as `Stalker2PerfFix.asi` (zero exports, `KERNEL32.dll` only) for **OptiScaler**, **OptiScaler forks**, or **Ultimate ASI Loader** (`dsound.dll`/`winhttp.dll`) when another mod already occupies `version.dll`. A process-scoped named event prevents double initialization if both are present.
@@ -44,7 +44,7 @@ powershell -ExecutionPolicy Bypass -File tools\Install-PerfFix.ps1
 | `src/Stalker2PerfFix/build.ps1` | MSVC/MASM build + `-SelfTest` runner |
 | `src/Stalker2PerfFix/src/core/` | `common.h`, `main.cpp`, `proxy.cpp`, `proxy_stubs.asm`, `mem.cpp`, `config.cpp`, `log.cpp`, `fixes.cpp` |
 | `src/Stalker2PerfFix/src/render/` | `gpuscene_upload.cpp` (`GpuSceneParallelUpload`), `upload_memory_keep.cpp` (`UploadMemoryKeep`), `parallel_shadows.cpp` (`ParallelNonWholeSceneShadows`), `gpu_culling.cpp` (`GpuCulling` Stage 1), `gpu_vram.cpp` (`GpuVram` Stage 2), `gpu_pipeline.cpp` (`GpuPipeline` Stage 3), `gpu_async_compute.cpp` (opt-in `GpuAsyncCompute`, `HzbOcclusion`; active `CustomDepthFastClear`) |
-| `src/Stalker2PerfFix/src/cpu/` | `parallel_tick.cpp` (`AsyncTickDispatch`, `AsyncTickCleanup`, `ConcurrentTickQueue`), `engine_tweaks.cpp` (`EngineTweaks` Stage 4), `subsystem_tweaks.cpp` (`Subsystems.*` Stage 7), `batch_streaming_tweaks.cpp` (`BatchStream.*` Stage 8), `proj_data_cache.cpp` (`ProjDataCache` 5A), `task_steal_fix.cpp` (`TaskStealFast` 5B), `worker_spin.cpp` (`WorkerSpin` 5C) |
+| `src/Stalker2PerfFix/src/cpu/` | `parallel_tick.cpp` (`AsyncTickDispatch`, `AsyncTickCleanup`, `ConcurrentTickQueue`), `engine_tweaks.cpp` (`EngineTweaks` Stage 4), `subsystem_tweaks.cpp` (`Subsystems.*` Stage 7), `batch_streaming_tweaks.cpp` (`BatchStream.*` Stage 8), `v110_tweaks.cpp` (`V110.*` v1.1.0), `proj_data_cache.cpp` (`ProjDataCache` 5A), `task_steal_fix.cpp` (`TaskStealFast` 5B), `worker_spin.cpp` (`WorkerSpin` 5C) |
 | `src/Stalker2PerfFix/src/streaming/` | `stream_granularity.cpp` (`StreamRegisterGranularity`, `StreamAddPrimitiveGranularity`), `ram_io_tweaks.cpp` (`Memory.*` Stage 6 RAM/IoStore & RT tweaks) |
 | `src/Stalker2PerfFix/src/gc/` | `gc_pass_after_busy.cpp` (`GcDeferMaxSeconds`) |
 | `src/Stalker2PerfFix/src/diagnostics/` | `hitch_ledger.cpp` (`HitchLedger` CSV frame-split logger) |
@@ -56,6 +56,7 @@ powershell -ExecutionPolicy Bypass -File tools\Install-PerfFix.ps1
 | `tools/find_patterns.py` | Byte-pattern & `.rdata` string scanner (`exe+0x...` RVAs) |
 | `tools/scan_ue5_candidates.py` | Fast single-pass UE5 CVar & `.text` LEA xref reconnaissance |
 | `tools/Bench-Auto.ps1` | Automated multi-cycle PresentMon v2 + `W+Shift` runner pairing `F9`/`F10`/`F12` (`-Runs 2` default -> `bench/results/`) |
+| `tools/Bench-Auto_Quick.ps1` | Automated 15m Sweep + 15m Run quick screening runner -> `bench/results/` |
 | `tools/Bench-Measure.ps1` | PresentMon v2 frametime capture wrapper (candidate runs go to `bench/results/`) |
 | `tools/Bench-Walk.ps1` | PresentMon v2 traversal capture wrapper (10s delay, no F10 sweep -> `bench/results/`) |
 | `tools/Bench-StockBaseline.ps1` | Single-run canonical `Enabled=0` stock baseline capture wrapper (`-Mode Sweep` F10 / `-Mode Walk` 10s wait `-> bench/stock_baseline/`) |

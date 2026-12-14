@@ -41,7 +41,6 @@ struct SubsysVar {
     SubsysKind kind;
     int32_t stockVal;
     int32_t targetOn;
-    uint32_t expectedSlotRva;
     void* addr = nullptr;
     bool searched = false;
     bool ours = false;
@@ -76,28 +75,28 @@ constexpr wchar_t kD3d12DriverPsoCache[] = L"D3D12.PSO.DriverOptimizedDiskCache"
 constexpr int32_t kFloatOneBits = 0x3F800000;
 
 SubsysVar g_subsysVars[] = {
-    {"Lighting.ShadingModelSortBatched", kShadingModelSort, sizeof(kShadingModelSort), SubsysKind::TcvBool, 0, 1, 0x0A14EE38u},
-    {"Cloud.EmptySpaceSkipping", kCloudEmptySpaceSkip, sizeof(kCloudEmptySpaceSkip), SubsysKind::TcvInt, 0, 1, 0x0A1BBD50u},
-    {"Cloud.DefaultTexturesNoFastClear", kCloudNoFastClear, sizeof(kCloudNoFastClear), SubsysKind::TcvInt, 1, 0, 0x0A1BD170u},
-    {"Occlusion.ApproximateQueries", kApproxOcclusionQueries, sizeof(kApproxOcclusionQueries), SubsysKind::TcvInt, 0, 1, 0x0A24C148u},
-    {"Water.MeshOcclusionCulling", kWaterMeshOcclusion, sizeof(kWaterMeshOcclusion), SubsysKind::TcvInt, 0, 1, 0x0B157128u},
-    {"MorphTarget.SkipEmptyLODs", kMorphSkipEmptyLods, sizeof(kMorphSkipEmptyLods), SubsysKind::RefFloat, 0, kFloatOneBits, 0x0A24FF3Cu},
-    {"DistanceFields.ParallelUpdate", kDfParallelUpdate, sizeof(kDfParallelUpdate), SubsysKind::RefInt, 0, 1, 0x0A12CB10u},
-    {"Audio.DisableParallelSource", kAudioDisableParallel, sizeof(kAudioDisableParallel), SubsysKind::RefInt, 1, 0, 0x09ED31DCu},
-    {"Gsc.ParticlePoolingForce", kGscParticlePooling, sizeof(kGscParticlePooling), SubsysKind::TcvInt, 0, 1, 0x0ADBC690u},
-    {"Emitter.FastPoolEnable", kEmitterFastPool, sizeof(kEmitterFastPool), SubsysKind::RefInt, 0, 1, 0x0A2448D8u},
-    {"Chaos.CacheOverlappingLeaves", kChaosCacheLeaves, sizeof(kChaosCacheLeaves), SubsysKind::RefInt, 0, 1, 0x0A10AB38u},
-    {"Chaos.SkipEmptyBodySetup", kChaosSkipEmptyBody, sizeof(kChaosSkipEmptyBody), SubsysKind::RefBool, 0, 1, 0x0A247600u},
-    {"Chaos.DisableCulledContacts", kChaosDisableCulledContacts, sizeof(kChaosDisableCulledContacts), SubsysKind::RefInt, 0, 1, 0x0A10AC80u},
-    {"Grass.MapAsyncFetch", kGrassMapAsyncFetch, sizeof(kGrassMapAsyncFetch), SubsysKind::RefInt, 0, 1, 0x0A1F7388u},
-    {"Slate.DeferRetainedRenderRT", kSlateDeferRetained, sizeof(kSlateDeferRetained), SubsysKind::RefInt, 0, 1, 0x0A20A7D0u},
-    {"Slate.IgnoreInvisibleWorldWidgets", kSlateIgnoreWorldWidgets, sizeof(kSlateIgnoreWorldWidgets), SubsysKind::RefBool, 0, 1, 0x0A20A840u},
-    {"FrustumCull.UseOctree", kFrustumCullOctree, sizeof(kFrustumCullOctree), SubsysKind::RefBool, 0, 1, 0x0A19D5F0u},
-    {"LevelStreaming.AsyncRegisterContext", kLevelAsyncRegister, sizeof(kLevelAsyncRegister), SubsysKind::RefBool, 0, 1, 0x0A21B280u},
-    {"Chaos.AsyncInitBody", kChaosAsyncInitBody, sizeof(kChaosAsyncInitBody), SubsysKind::RefBool, 0, 1, 0x0A109040u},
-    {"GC.IncrementalReachability", kGcIncrementalReach, sizeof(kGcIncrementalReach), SubsysKind::RefInt, 0, 1, 0x0A0B9A48u},
-    {"Tick.AsyncEndOfFrameTasks", kTickAsyncEndOfFrame, sizeof(kTickAsyncEndOfFrame), SubsysKind::RefInt, 0, 1, 0x0A22B628u},
-    {"D3D12.DriverOptimizedPsoCache", kD3d12DriverPsoCache, sizeof(kD3d12DriverPsoCache), SubsysKind::TcvInt, 0, 1, 0x0A1C93C0u},
+    {"Lighting.ShadingModelSortBatched", kShadingModelSort, sizeof(kShadingModelSort), SubsysKind::TcvBool, 0, 1},
+    {"Cloud.EmptySpaceSkipping", kCloudEmptySpaceSkip, sizeof(kCloudEmptySpaceSkip), SubsysKind::TcvInt, 0, 1},
+    {"Cloud.DefaultTexturesNoFastClear", kCloudNoFastClear, sizeof(kCloudNoFastClear), SubsysKind::TcvInt, 1, 0},
+    {"Occlusion.ApproximateQueries", kApproxOcclusionQueries, sizeof(kApproxOcclusionQueries), SubsysKind::TcvInt, 0, 1},
+    {"Water.MeshOcclusionCulling", kWaterMeshOcclusion, sizeof(kWaterMeshOcclusion), SubsysKind::TcvInt, 0, 1},
+    {"MorphTarget.SkipEmptyLODs", kMorphSkipEmptyLods, sizeof(kMorphSkipEmptyLods), SubsysKind::RefFloat, 0, kFloatOneBits},
+    {"DistanceFields.ParallelUpdate", kDfParallelUpdate, sizeof(kDfParallelUpdate), SubsysKind::RefInt, 0, 1},
+    {"Audio.DisableParallelSource", kAudioDisableParallel, sizeof(kAudioDisableParallel), SubsysKind::RefInt, 1, 0},
+    {"Gsc.ParticlePoolingForce", kGscParticlePooling, sizeof(kGscParticlePooling), SubsysKind::TcvInt, 0, 1},
+    {"Emitter.FastPoolEnable", kEmitterFastPool, sizeof(kEmitterFastPool), SubsysKind::RefInt, 0, 1},
+    {"Chaos.CacheOverlappingLeaves", kChaosCacheLeaves, sizeof(kChaosCacheLeaves), SubsysKind::RefInt, 0, 1},
+    {"Chaos.SkipEmptyBodySetup", kChaosSkipEmptyBody, sizeof(kChaosSkipEmptyBody), SubsysKind::RefBool, 0, 1},
+    {"Chaos.DisableCulledContacts", kChaosDisableCulledContacts, sizeof(kChaosDisableCulledContacts), SubsysKind::RefInt, 0, 1},
+    {"Grass.MapAsyncFetch", kGrassMapAsyncFetch, sizeof(kGrassMapAsyncFetch), SubsysKind::RefInt, 0, 1},
+    {"Slate.DeferRetainedRenderRT", kSlateDeferRetained, sizeof(kSlateDeferRetained), SubsysKind::RefInt, 0, 1},
+    {"Slate.IgnoreInvisibleWorldWidgets", kSlateIgnoreWorldWidgets, sizeof(kSlateIgnoreWorldWidgets), SubsysKind::RefBool, 0, 1},
+    {"FrustumCull.UseOctree", kFrustumCullOctree, sizeof(kFrustumCullOctree), SubsysKind::RefBool, 0, 1},
+    {"LevelStreaming.AsyncRegisterContext", kLevelAsyncRegister, sizeof(kLevelAsyncRegister), SubsysKind::RefBool, 0, 1},
+    {"Chaos.AsyncInitBody", kChaosAsyncInitBody, sizeof(kChaosAsyncInitBody), SubsysKind::RefBool, 0, 1},
+    {"GC.IncrementalReachability", kGcIncrementalReach, sizeof(kGcIncrementalReach), SubsysKind::RefInt, 0, 1},
+    {"Tick.AsyncEndOfFrameTasks", kTickAsyncEndOfFrame, sizeof(kTickAsyncEndOfFrame), SubsysKind::RefInt, 0, 1},
+    {"D3D12.DriverOptimizedPsoCache", kD3d12DriverPsoCache, sizeof(kD3d12DriverPsoCache), SubsysKind::TcvInt, 0, 1},
 };
 
 constexpr size_t kSubsysVarCount = sizeof(g_subsysVars) / sizeof(g_subsysVars[0]);
@@ -598,11 +597,40 @@ size_t SubsystemTweaksFoundCountForTest()
     return n;
 }
 
-bool SubsystemTweaksVerifyKnownAddrsForTest(const uint8_t* base)
+bool SubsystemTweaksVerifyDynamicForTest(const GameModule& game)
+{
+    for (size_t i = 0; i < kSubsysVarCount; ++i) {
+        const auto& v = g_subsysVars[i];
+        const size_t sz = (v.kind == SubsysKind::RefBool) ? sizeof(uint8_t)
+                          : (v.kind == SubsysKind::RefInt || v.kind == SubsysKind::RefFloat) ? sizeof(LONG)
+                                                                                             : sizeof(void*);
+        if (!v.addr || !game.data.Contains(v.addr, sz)) return false;
+        for (size_t j = 0; j < i; ++j) {
+            if (g_subsysVars[j].addr == v.addr) return false;
+        }
+        if (v.kind == SubsysKind::RefInt || v.kind == SubsysKind::RefFloat) {
+            if (!v.ours || *static_cast<const volatile LONG*>(v.addr) != v.applied || v.applied == v.stockVal) return false;
+        } else if (v.kind == SubsysKind::RefBool) {
+            if (!v.ours ||
+                *static_cast<const volatile uint8_t*>(v.addr) != static_cast<uint8_t>(v.applied) ||
+                v.applied == v.stockVal) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool SubsystemTweaksVerifyRestoredForTest()
 {
     for (const auto& v : g_subsysVars) {
-        if (reinterpret_cast<uintptr_t>(v.addr) != reinterpret_cast<uintptr_t>(base + v.expectedSlotRva)) {
-            return false;
+        if (v.ours) return false;
+        if (v.kind == SubsysKind::RefInt || v.kind == SubsysKind::RefFloat) {
+            if (*static_cast<const volatile LONG*>(v.addr) != v.stockVal) return false;
+        } else if (v.kind == SubsysKind::RefBool) {
+            if (*static_cast<const volatile uint8_t*>(v.addr) != static_cast<uint8_t>(v.stockVal != 0 ? 1 : 0)) {
+                return false;
+            }
         }
     }
     return true;

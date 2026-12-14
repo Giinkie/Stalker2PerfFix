@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#define S2PF_VERSION "1.0.1"
+#define S2PF_VERSION "1.1.0"
 #define S2PF_RELEASE_SUFFIX ""
 
 namespace s2pf {
@@ -26,7 +26,7 @@ struct Section {
     uint8_t* end = nullptr;
 
     size_t Size() const { return end > begin ? static_cast<size_t>(end - begin) : 0; }
-    bool Contains(const void* p, size_t len = 1) const
+    bool Contains(const volatile void* p, size_t len = 1) const
     {
         if (!begin || !end || !p || len == 0) return false;
         const auto addr = reinterpret_cast<uintptr_t>(p);
@@ -98,7 +98,7 @@ struct Config {
     int ioDispatcherBufferMemoryMB = -1;
     int ioDispatcherDecompWorkers = 0;
     int sceneRenderTargetResizeMethod = 2;
-    bool d3d12UpdateTex3DCompute = false;
+    bool d3d12UpdateTex3DCompute = true;
     bool slateGlobalInvalidation = false;
     bool shadingModelSortBatchedLights = true;
     bool cloudEmptySpaceSkipping = true;
@@ -137,6 +137,11 @@ struct Config {
     bool streamingPrestreamingRequests = true;
     int maxPrecacheRequestsInFlight = 8;
     bool shadowCsmCaching = false;
+    // v1.1.0 verified optimizations (active by default)
+    bool navQueryPriority = true;
+    bool chaosOptimizedAabb = true;
+    bool halfResDepthFastClear = true;
+    bool wpAsyncStreamingPriority = true;
     int gcDeferMaxSeconds = 15;
     bool hitchLedger = true;
     int hitchLedgerMs = 100;
@@ -262,6 +267,10 @@ void ApplySubsystemTweaks(const Config& cfg, bool active);
 bool FindBatchStreamingTweaks();
 void ApplyBatchStreamingTweaks(const Config& cfg, bool active);
 
+// v1.1.0 verified tweaks.
+bool FindV110Tweaks();
+void ApplyV110Tweaks(const Config& cfg, bool active);
+
 // GC fixes.
 bool InstallGcPassAfterBusy();
 void TickGcPassAfterBusy(const Config& cfg);
@@ -280,29 +289,42 @@ void UploadMemoryKeepAddrsForTest(volatile LONG*& minPagesSlot, uint8_t*& endFra
 void ParallelShadowsResetForTest(int32_t* volatile* slot);
 int32_t* volatile* ParallelShadowsSlotForTest();
 size_t GpuAsyncComputeFoundCountForTest();
-bool GpuAsyncComputeVerifyKnownAddrsForTest(const uint8_t* base);
+bool GpuAsyncComputeVerifyDynamicForTest(const GameModule& game);
+bool GpuAsyncComputeVerifyRestoredForTest();
 bool GpuAsyncComputeUnitTest();
 size_t GpuCullingFoundCountForTest();
-bool GpuCullingVerifyKnownAddrsForTest(const uint8_t* base);
+bool GpuCullingVerifyDynamicForTest(const GameModule& game);
+bool GpuCullingVerifyRestoredForTest();
 bool GpuCullingUnitTest();
 size_t GpuVramFoundCountForTest();
-bool GpuVramVerifyKnownAddrsForTest(const uint8_t* base);
+bool GpuVramVerifyDynamicForTest(const GameModule& game);
+bool GpuVramVerifyRestoredForTest();
 bool GpuVramUnitTest();
 size_t GpuPipelineFoundCountForTest();
-bool GpuPipelineVerifyKnownAddrsForTest(const uint8_t* base);
+bool GpuPipelineVerifyDynamicForTest(const GameModule& game);
+bool GpuPipelineVerifyRestoredForTest();
 bool GpuPipelineUnitTest();
 size_t EngineTweaksFoundCountForTest();
-bool EngineTweaksVerifyKnownAddrsForTest(const uint8_t* base);
+bool EngineTweaksVerifyDynamicForTest(const GameModule& game);
+bool EngineTweaksVerifyRestoredForTest();
 bool EngineTweaksUnitTest();
 size_t RamIoTweaksFoundCountForTest();
-bool RamIoTweaksVerifyKnownAddrsForTest(const uint8_t* base);
+bool RamIoTweaksVerifyDynamicForTest(const GameModule& game);
+bool RamIoTweaksVerifyRestoredForTest();
 bool RamIoTweaksUnitTest();
 size_t SubsystemTweaksFoundCountForTest();
-bool SubsystemTweaksVerifyKnownAddrsForTest(const uint8_t* base);
+bool SubsystemTweaksVerifyDynamicForTest(const GameModule& game);
+bool SubsystemTweaksVerifyRestoredForTest();
 bool SubsystemTweaksUnitTest();
 size_t BatchStreamingTweaksFoundCountForTest();
-bool BatchStreamingTweaksVerifyKnownAddrsForTest(const uint8_t* base);
+bool BatchStreamingTweaksVerifyDynamicForTest(const GameModule& game);
+bool BatchStreamingTweaksVerifyRestoredForTest();
 bool BatchStreamingTweaksUnitTest();
+size_t V110TweaksFoundCountForTest();
+void V110TweaksSeedTaskPrioForTest();
+bool V110TweaksVerifyDynamicForTest(const GameModule& game);
+bool V110TweaksVerifyRestoredForTest();
+bool V110TweaksUnitTest();
 void ParallelTickResetForTest(
     int32_t* volatile* dispatchSlot, int32_t* volatile* cleanupSlot, int32_t* volatile* concurrentSlot);
 void ParallelTickSlotsForTest(
@@ -316,10 +338,10 @@ bool GcPassAfterBusyUnitTest();
 uint8_t* HitchLedgerCallSiteForTest();
 bool HitchLedgerRecordForTest(uint64_t totalUs, uint64_t worldUs, uint64_t outsideUs, bool loading);
 uint8_t* ProjDataCacheCallSiteForTest();
-bool ProjDataCacheVerifyKnownAddrsForTest(const uint8_t* base);
+bool ProjDataCacheVerifyDynamicForTest(const GameModule& game);
 bool ProjDataCacheUnitTest();
 uint8_t* TaskStealFastCallSiteForTest();
-bool TaskStealFastVerifyKnownAddrsForTest(const uint8_t* base);
+bool TaskStealFastVerifyDynamicForTest(const GameModule& game);
 bool TaskStealFastUnitTest();
 uint8_t* WorkerSpinSiteForTest();
 #endif

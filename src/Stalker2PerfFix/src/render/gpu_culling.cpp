@@ -21,7 +21,6 @@ struct CullVar {
     const wchar_t* cvarName;
     size_t nameBytes;
     CullKind kind;
-    uint32_t expectedSlotRva;
     void* addr = nullptr;
     bool searched = false;
     bool ours = false;
@@ -37,11 +36,11 @@ constexpr wchar_t kFrustumSphereFirst[] = L"r.Visibility.FrustumCull.UseSphereTe
 constexpr wchar_t kLightCullWorkload[] = L"r.LightCulling.WorkloadDistributionMode";
 
 CullVar g_cullVars[] = {
-    {"DownsampledOcclusionQueries", kDownsampledOcc, sizeof(kDownsampledOcc), CullKind::RefInt, 0x0A197CD8u},
-    {"OcclusionCullLights", kOcclusionCullLights, sizeof(kOcclusionCullLights), CullKind::RefBool, 0x0A19CFF8u},
-    {"InstanceCulling.OcclusionCull", kInstanceOccCull, sizeof(kInstanceOccCull), CullKind::TcvInt, 0x0A14AEB8u},
-    {"FrustumCull.UseSphereTestFirst", kFrustumSphereFirst, sizeof(kFrustumSphereFirst), CullKind::RefBool, 0x0A19D608u},
-    {"LightCulling.WorkloadMode", kLightCullWorkload, sizeof(kLightCullWorkload), CullKind::TcvInt, 0x0A14DB10u},
+    {"DownsampledOcclusionQueries", kDownsampledOcc, sizeof(kDownsampledOcc), CullKind::RefInt},
+    {"OcclusionCullLights", kOcclusionCullLights, sizeof(kOcclusionCullLights), CullKind::RefBool},
+    {"InstanceCulling.OcclusionCull", kInstanceOccCull, sizeof(kInstanceOccCull), CullKind::TcvInt},
+    {"FrustumCull.UseSphereTestFirst", kFrustumSphereFirst, sizeof(kFrustumSphereFirst), CullKind::RefBool},
+    {"LightCulling.WorkloadMode", kLightCullWorkload, sizeof(kLightCullWorkload), CullKind::TcvInt},
 };
 
 constexpr size_t kCullVarCount = sizeof(g_cullVars) / sizeof(g_cullVars[0]);
@@ -409,11 +408,36 @@ size_t GpuCullingFoundCountForTest()
     return n;
 }
 
-bool GpuCullingVerifyKnownAddrsForTest(const uint8_t* base)
+bool GpuCullingVerifyDynamicForTest(const GameModule& game)
+{
+    for (size_t i = 0; i < kCullVarCount; ++i) {
+        const auto& v = g_cullVars[i];
+        const size_t sz = (v.kind == CullKind::RefBool) ? sizeof(uint8_t)
+                          : (v.kind == CullKind::RefInt) ? sizeof(LONG)
+                                                         : sizeof(void*);
+        if (!v.addr || !game.data.Contains(v.addr, sz)) return false;
+        for (size_t j = 0; j < i; ++j) {
+            if (g_cullVars[j].addr == v.addr) return false;
+        }
+        if (v.kind == CullKind::RefInt) {
+            if (!v.ours || *static_cast<const volatile LONG*>(v.addr) != v.applied || v.applied == 0) return false;
+        } else if (v.kind == CullKind::RefBool) {
+            if (!v.ours || *static_cast<const volatile uint8_t*>(v.addr) != static_cast<uint8_t>(v.applied) || v.applied == 0) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool GpuCullingVerifyRestoredForTest()
 {
     for (const auto& v : g_cullVars) {
-        if (reinterpret_cast<uintptr_t>(v.addr) != reinterpret_cast<uintptr_t>(base + v.expectedSlotRva)) {
-            return false;
+        if (v.ours) return false;
+        if (v.kind == CullKind::RefInt) {
+            if (*static_cast<const volatile LONG*>(v.addr) != 0) return false;
+        } else if (v.kind == CullKind::RefBool) {
+            if (*static_cast<const volatile uint8_t*>(v.addr) != 0) return false;
         }
     }
     return true;

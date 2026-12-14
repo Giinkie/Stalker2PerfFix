@@ -24,7 +24,6 @@ struct RamIoVar {
     size_t nameBytes;
     RamIoKind kind;
     int32_t stockVal;
-    uint32_t expectedSlotRva;
     void* addr = nullptr;
     bool searched = false;
     bool ours = false;
@@ -41,12 +40,12 @@ constexpr wchar_t kD3d12Tex3dCompute[] = L"D3D12.UseUpdateTexture3DComputeShader
 constexpr wchar_t kSlateGlobalInvalidation[] = L"Slate.EnableGlobalInvalidation";
 
 RamIoVar g_ramIoVars[] = {
-    {"IoDispatcher.CacheSizeMB", kIoCacheSize, sizeof(kIoCacheSize), RamIoKind::RefInt, 0, 0x0A1169D8u},
-    {"IoDispatcher.BufferMemoryMB", kIoBufferMem, sizeof(kIoBufferMem), RamIoKind::RefInt, 8, 0x09ED213Cu},
-    {"IoDispatcher.DecompWorkers", kIoDecompWorkers, sizeof(kIoDecompWorkers), RamIoKind::RefInt, 4, 0x09ED2140u},
-    {"RenderTarget.ResizeMethod", kRtResizeMethod, sizeof(kRtResizeMethod), RamIoKind::TcvInt, 0, 0x0A19D290u},
-    {"D3D12.UpdateTex3DCompute", kD3d12Tex3dCompute, sizeof(kD3d12Tex3dCompute), RamIoKind::TcvInt, 0, 0x0A1C90B8u},
-    {"Slate.GlobalInvalidation", kSlateGlobalInvalidation, sizeof(kSlateGlobalInvalidation), RamIoKind::RefBool, 0, 0x0A0EC5B0u},
+    {"IoDispatcher.CacheSizeMB", kIoCacheSize, sizeof(kIoCacheSize), RamIoKind::RefInt, 0},
+    {"IoDispatcher.BufferMemoryMB", kIoBufferMem, sizeof(kIoBufferMem), RamIoKind::RefInt, 8},
+    {"IoDispatcher.DecompWorkers", kIoDecompWorkers, sizeof(kIoDecompWorkers), RamIoKind::RefInt, 4},
+    {"RenderTarget.ResizeMethod", kRtResizeMethod, sizeof(kRtResizeMethod), RamIoKind::TcvInt, 0},
+    {"D3D12.UpdateTex3DCompute", kD3d12Tex3dCompute, sizeof(kD3d12Tex3dCompute), RamIoKind::TcvInt, 0},
+    {"Slate.GlobalInvalidation", kSlateGlobalInvalidation, sizeof(kSlateGlobalInvalidation), RamIoKind::RefBool, 0},
 };
 
 constexpr size_t kRamIoVarCount = sizeof(g_ramIoVars) / sizeof(g_ramIoVars[0]);
@@ -465,11 +464,40 @@ size_t RamIoTweaksFoundCountForTest()
     return n;
 }
 
-bool RamIoTweaksVerifyKnownAddrsForTest(const uint8_t* base)
+bool RamIoTweaksVerifyDynamicForTest(const GameModule& game)
+{
+    for (size_t i = 0; i < kRamIoVarCount; ++i) {
+        const auto& v = g_ramIoVars[i];
+        const size_t sz = (v.kind == RamIoKind::RefBool) ? sizeof(uint8_t)
+                          : (v.kind == RamIoKind::RefInt) ? sizeof(LONG)
+                                                          : sizeof(void*);
+        if (!v.addr || !game.data.Contains(v.addr, sz)) return false;
+        for (size_t j = 0; j < i; ++j) {
+            if (g_ramIoVars[j].addr == v.addr) return false;
+        }
+        if (v.kind == RamIoKind::RefInt) {
+            if (!v.ours || *static_cast<const volatile LONG*>(v.addr) != v.applied || v.applied == v.stockVal) return false;
+        } else if (v.kind == RamIoKind::RefBool) {
+            if (!v.ours ||
+                *static_cast<const volatile uint8_t*>(v.addr) != static_cast<uint8_t>(v.applied) ||
+                v.applied == v.stockVal) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool RamIoTweaksVerifyRestoredForTest()
 {
     for (const auto& v : g_ramIoVars) {
-        if (reinterpret_cast<uintptr_t>(v.addr) != reinterpret_cast<uintptr_t>(base + v.expectedSlotRva)) {
-            return false;
+        if (v.ours) return false;
+        if (v.kind == RamIoKind::RefInt) {
+            if (*static_cast<const volatile LONG*>(v.addr) != v.stockVal) return false;
+        } else if (v.kind == RamIoKind::RefBool) {
+            if (*static_cast<const volatile uint8_t*>(v.addr) != static_cast<uint8_t>(v.stockVal != 0 ? 1 : 0)) {
+                return false;
+            }
         }
     }
     return true;

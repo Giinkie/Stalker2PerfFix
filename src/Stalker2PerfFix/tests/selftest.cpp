@@ -74,6 +74,56 @@ uint8_t* MapPeFile(const wchar_t* path, size_t& mappedSize)
     return image;
 }
 
+bool ReadPeFileAtRva(const wchar_t* path, uint32_t rva, void* out, size_t len)
+{
+    if (!path || !out || len == 0) return false;
+    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+
+    auto closeAndFail = [&]() {
+        CloseHandle(h);
+        return false;
+    };
+
+    IMAGE_DOS_HEADER dos{};
+    DWORD readBytes = 0;
+    if (!ReadFile(h, &dos, sizeof(dos), &readBytes, nullptr) || readBytes != sizeof(dos) ||
+        dos.e_magic != IMAGE_DOS_SIGNATURE) {
+        return closeAndFail();
+    }
+
+    LARGE_INTEGER pos{};
+    pos.QuadPart = dos.e_lfanew;
+    IMAGE_NT_HEADERS64 nt{};
+    if (!SetFilePointerEx(h, pos, nullptr, FILE_BEGIN) ||
+        !ReadFile(h, &nt, sizeof(nt), &readBytes, nullptr) || readBytes != sizeof(nt) ||
+        nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64) {
+        return closeAndFail();
+    }
+
+    pos.QuadPart = static_cast<LONGLONG>(dos.e_lfanew) + FIELD_OFFSET(IMAGE_NT_HEADERS64, OptionalHeader) +
+                   nt.FileHeader.SizeOfOptionalHeader;
+    if (!SetFilePointerEx(h, pos, nullptr, FILE_BEGIN)) return closeAndFail();
+
+    for (unsigned i = 0; i < nt.FileHeader.NumberOfSections; ++i) {
+        IMAGE_SECTION_HEADER sec{};
+        if (!ReadFile(h, &sec, sizeof(sec), &readBytes, nullptr) || readBytes != sizeof(sec)) {
+            return closeAndFail();
+        }
+        const uint32_t span = sec.SizeOfRawData;
+        if (rva >= sec.VirtualAddress && rva - sec.VirtualAddress + len <= span) {
+            pos.QuadPart = static_cast<LONGLONG>(sec.PointerToRawData) + (rva - sec.VirtualAddress);
+            const bool ok = SetFilePointerEx(h, pos, nullptr, FILE_BEGIN) &&
+                            ReadFile(h, out, static_cast<DWORD>(len), &readBytes, nullptr) &&
+                            readBytes == len;
+            CloseHandle(h);
+            return ok;
+        }
+    }
+
+    return closeAndFail();
+}
+
 std::wstring Utf8ToWide(const char* s)
 {
     const int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, nullptr, 0);
@@ -153,7 +203,7 @@ bool TestConfigParse()
         "IoDispatcherBufferMemoryMB=32\r\n"
         "IoDispatcherDecompWorkers=6\r\n"
         "SceneRenderTargetResizeMethod=1\r\n"
-        "D3D12UpdateTex3DCompute=1\r\n"
+        "D3D12UpdateTex3DCompute=0\r\n"
         "SlateGlobalInvalidation=1\r\n"
         "[Subsystems]\r\n"
         "ShadingModelSortBatchedLights=0\r\n"
@@ -194,6 +244,11 @@ bool TestConfigParse()
         "StreamingPrestreamingRequests=0\r\n"
         "MaxPrecacheRequestsInFlight=4\r\n"
         "ShadowCsmCaching=1\r\n"
+        "[V110]\r\n"
+        "NavQueryPriority=0\r\n"
+        "ChaosOptimizedAabb=0\r\n"
+        "HalfResDepthFastClear=0\r\n"
+        "WpAsyncStreamingPriority=0\r\n"
         "[GC]\r\n"
         "GcDeferMaxSeconds=20\r\n"
         "[Diagnostics]\r\n"
@@ -236,7 +291,7 @@ bool TestConfigParse()
            cfg.streamRegisterGranularity == 3 && cfg.streamAddPrimitiveGranularity == 45 &&
            cfg.ioDispatcherCacheSizeMB == 128 && cfg.ioDispatcherBufferMemoryMB == 32 &&
            cfg.ioDispatcherDecompWorkers == 6 && cfg.sceneRenderTargetResizeMethod == 1 &&
-           cfg.d3d12UpdateTex3DCompute && cfg.slateGlobalInvalidation &&
+           !cfg.d3d12UpdateTex3DCompute && cfg.slateGlobalInvalidation &&
            !cfg.shadingModelSortBatchedLights && !cfg.cloudEmptySpaceSkipping &&
            !cfg.cloudDefaultFastClear && !cfg.approximateOcclusionQueries &&
            !cfg.waterMeshOcclusionCulling && !cfg.skipMorphTargetEmptyLODs &&
@@ -255,6 +310,8 @@ bool TestConfigParse()
            !cfg.streamingAmortizeCpuToGpuCopy && !cfg.shaderLibraryAsyncIoDontCache &&
            !cfg.pakCacheNewTrim && !cfg.streamingPrestreamingRequests &&
            cfg.maxPrecacheRequestsInFlight == 4 && cfg.shadowCsmCaching &&
+           !cfg.navQueryPriority && !cfg.chaosOptimizedAabb &&
+           !cfg.halfResDepthFastClear && !cfg.wpAsyncStreamingPriority &&
            cfg.gcDeferMaxSeconds == 20 && !cfg.hitchLedger && cfg.hitchLedgerMs == 75;
 }
 
@@ -420,6 +477,7 @@ int main(int argc, char** argv)
     Check("ram_io.state_machine", RamIoTweaksUnitTest());
     Check("subsys.state_machine", SubsystemTweaksUnitTest());
     Check("batch_io.state_machine", BatchStreamingTweaksUnitTest());
+    Check("v110.state_machine", V110TweaksUnitTest());
     Check("gpu_async.state_machine", GpuAsyncComputeUnitTest());
     Check("stream.state_machine", TestStreamGranularityStateMachine());
     Check("proj_cache.state_machine", ProjDataCacheUnitTest());
@@ -444,7 +502,7 @@ int main(int argc, char** argv)
         if (parsed) {
             SetGameModule(game);
             NoteGameBuild(game);
-            Check("pe.build_known", game.timeDateStamp == 0x2B1AEEBFu && game.sizeOfImage == 0x0B954000u);
+            Check("pe.build_fingerprint", game.timeDateStamp != 0 && game.sizeOfImage > 0);
 
             // "Stalker2" in ASCII (53 74 61 6C 6B 65 72 32) appears in .rdata.
             const auto hits = FindPatternAll(game.rdata, "53 74 61 6C 6B 65 72 32", 4);
@@ -555,6 +613,10 @@ int main(int argc, char** argv)
             cfg.streamingPrestreamingRequests = true;
             cfg.maxPrecacheRequestsInFlight = 8;
             cfg.shadowCsmCaching = true;
+            cfg.navQueryPriority = true;
+            cfg.chaosOptimizedAabb = true;
+            cfg.halfResDepthFastClear = true;
+            cfg.wpAsyncStreamingPriority = true;
             cfg.streamRegisterGranularity = 2;
             cfg.streamAddPrimitiveGranularity = 30;
             cfg.asyncTickDispatch = true;
@@ -568,29 +630,19 @@ int main(int argc, char** argv)
             cfg.hitchLedgerMs = 100;
             SetActiveConfig(cfg);
 
-            uint8_t origTickBytes[5]{};
-            uint8_t origGcBytes[5]{};
-            uint8_t origProjBytes[6]{};
-            uint8_t origStealBytes[5]{};
-            uint8_t origSpinBytes[2]{};
-            std::memcpy(origTickBytes, game.base + 0x06863C5, 5);
-            std::memcpy(origGcBytes, game.base + 0x02581C10, 5);
-            std::memcpy(origProjBytes, game.base + 0x0215D3BB, 6);
-            std::memcpy(origStealBytes, game.base + 0x031A91B2, 5);
-            std::memcpy(origSpinBytes, game.base + 0x02611F1E, 2);
+            // Simulate CRT static initializers for TaskPrio slots ("bnn" = 0x800) before installing fixes.
+            V110TweaksSeedTaskPrioForTest();
 
             InstallAllFixes(game, cfg);
 
-            Check("gpuscene.found_at_known_slot",
-                  reinterpret_cast<uintptr_t>(GpuSceneParallelUploadSlotForTest()) ==
-                      reinterpret_cast<uintptr_t>(game.base + 0xA1338B0));
+            auto* const gpuSceneSlot = GpuSceneParallelUploadSlotForTest();
+            Check("gpuscene.found_slot", game.data.Contains(gpuSceneSlot, sizeof(void*)));
 
             volatile LONG* minPagesSlot = nullptr;
             uint8_t* endFrameSite = nullptr;
             UploadMemoryKeepAddrsForTest(minPagesSlot, endFrameSite);
-            Check("upload_keep.found_at_known_addrs",
-                  reinterpret_cast<uintptr_t>(minPagesSlot) == reinterpret_cast<uintptr_t>(game.base + 0x9ED2BBC) &&
-                  endFrameSite == game.base + 0x00035CBA);
+            Check("upload_keep.found_addrs",
+                  game.data.Contains(minPagesSlot, sizeof(LONG)) && game.text.Contains(endFrameSite, 92));
             auto readEfU32 = [&](size_t off) {
                 uint32_t v = 0;
                 if (endFrameSite) std::memcpy(&v, endFrameSite + off, sizeof(v));
@@ -600,148 +652,106 @@ int main(int argc, char** argv)
                   minPagesSlot && *minPagesSlot == 32 &&
                   endFrameSite && readEfU32(9) == 600 && readEfU32(43) == 600 && readEfU32(80) == 600);
 
-            Check("par_shadows.found_at_known_slot",
-                  reinterpret_cast<uintptr_t>(ParallelShadowsSlotForTest()) ==
-                      reinterpret_cast<uintptr_t>(game.base + 0x0A1A18A8));
+            auto* const parShadowsSlot = ParallelShadowsSlotForTest();
+            Check("par_shadows.found_slot", game.data.Contains(parShadowsSlot, sizeof(void*)));
 
             Check("gpu_cull.found_all_5", GpuCullingFoundCountForTest() == 5);
-            Check("gpu_cull.known_addrs", GpuCullingVerifyKnownAddrsForTest(game.base));
-            Check("gpu_cull.applied_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A197CD8u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A19CFF8u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A19D608u) == 1);
+            Check("gpu_cull.dynamic_verify", GpuCullingVerifyDynamicForTest(game));
 
             Check("gpu_vram.found_all_8", GpuVramFoundCountForTest() == 8);
-            Check("gpu_vram.known_addrs", GpuVramVerifyKnownAddrsForTest(game.base));
-            Check("gpu_vram.applied_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A2502E0u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1E6F18u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A1C8CC0u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A1C8CA8u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED2C08u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A25B8A0u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1C9090u) == 1);
+            Check("gpu_vram.dynamic_verify", GpuVramVerifyDynamicForTest(game));
 
             Check("gpu_pipe.found_all_12", GpuPipelineFoundCountForTest() == 12);
-            Check("gpu_pipe.known_addrs", GpuPipelineVerifyKnownAddrsForTest(game.base));
-            Check("gpu_pipe.applied_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A154030u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A22EED4u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A131C48u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A133928u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A13CFA0u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A13D128u) == 1);
+            Check("gpu_pipe.dynamic_verify", GpuPipelineVerifyDynamicForTest(game));
 
             Check("engine_tw.found_all_6", EngineTweaksFoundCountForTest() == 6);
-            Check("engine_tw.known_addrs", EngineTweaksVerifyKnownAddrsForTest(game.base));
-            Check("engine_tw.applied_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED2BDCu) == 20000 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1C8CDCu) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A261680u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A2639D0u) == 1);
+            Check("engine_tw.dynamic_verify", EngineTweaksVerifyDynamicForTest(game));
 
             Check("ram_io.found_all_6", RamIoTweaksFoundCountForTest() == 6);
-            Check("ram_io.known_addrs", RamIoTweaksVerifyKnownAddrsForTest(game.base));
-            Check("ram_io.applied_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1169D8u) == 128 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED213Cu) == 32 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED2140u) == 6 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A0EC5B0u) == 1);
+            Check("ram_io.dynamic_verify", RamIoTweaksVerifyDynamicForTest(game));
 
             Check("subsys.found_all_22", SubsystemTweaksFoundCountForTest() == 22);
-            Check("subsys.known_addrs", SubsystemTweaksVerifyKnownAddrsForTest(game.base));
-            Check("subsys.applied_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A24FF3Cu) == 0x3F800000 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A12CB10u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED31DCu) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A2448D8u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A10AB38u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A247600u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A10AC80u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1F7388u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A20A7D0u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A20A840u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A19D5F0u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A21B280u) == 1 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A109040u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A0B9A48u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A22B628u) == 1);
+            Check("subsys.dynamic_verify", SubsystemTweaksVerifyDynamicForTest(game));
 
             Check("batch_io.found_all_15", BatchStreamingTweaksFoundCountForTest() == 15);
-            Check("batch_io.known_addrs", BatchStreamingTweaksVerifyKnownAddrsForTest(game.base));
-            Check("batch_io.applied_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A2444C0u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED37C4u) == 64 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED4788u) == 16 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED37E4u) == 16 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A19D5C8u) == 2048 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED2720u) == 256 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED2724u) == 256 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1E9F08u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A116DE8u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A0B8688u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED18E8u) == 8);
+            Check("batch_io.dynamic_verify", BatchStreamingTweaksVerifyDynamicForTest(game));
+
+            Check("v110.found_all_4", V110TweaksFoundCountForTest() == 4);
+            Check("v110.dynamic_verify", V110TweaksVerifyDynamicForTest(game));
 
             Check("gpu_async.found_all_12", GpuAsyncComputeFoundCountForTest() == 12);
-            Check("gpu_async.known_addrs", GpuAsyncComputeVerifyKnownAddrsForTest(game.base));
-            Check("gpu_async.applied_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A130E1Cu) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A129D20u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A19D428u) == 1);
+            Check("gpu_async.dynamic_verify", GpuAsyncComputeVerifyDynamicForTest(game));
 
             int32_t* volatile* dispatchSlot = nullptr;
             int32_t* volatile* cleanupSlot = nullptr;
             int32_t* volatile* concurrentSlot = nullptr;
             ParallelTickSlotsForTest(dispatchSlot, cleanupSlot, concurrentSlot);
-            Check("async_tick.found_at_known_slots",
-                  reinterpret_cast<uintptr_t>(dispatchSlot) == reinterpret_cast<uintptr_t>(game.base + 0x0A25CEB0) &&
-                  reinterpret_cast<uintptr_t>(cleanupSlot) == reinterpret_cast<uintptr_t>(game.base + 0x0A25CEC8) &&
-                  reinterpret_cast<uintptr_t>(concurrentSlot) == reinterpret_cast<uintptr_t>(game.base + 0x0A25CE98));
+            Check("async_tick.found_slots",
+                  game.data.Contains(dispatchSlot, sizeof(void*)) &&
+                  game.data.Contains(cleanupSlot, sizeof(void*)) &&
+                  game.data.Contains(concurrentSlot, sizeof(void*)) &&
+                  dispatchSlot != cleanupSlot && dispatchSlot != concurrentSlot && cleanupSlot != concurrentSlot);
 
+            uint8_t origProjBytes[6]{};
             uint8_t* const projSite = ProjDataCacheCallSiteForTest();
-            Check("proj_cache.hooked_at_known_site",
-                  projSite == game.base + 0x0215D3BBu && projSite[0] == 0xE8 && projSite[5] == 0x90 &&
-                  std::memcmp(projSite, origProjBytes, 6) != 0);
-            Check("proj_cache.known_addrs", ProjDataCacheVerifyKnownAddrsForTest(game.base));
+            const bool projInText = game.text.Contains(projSite, sizeof(origProjBytes)) &&
+                                    ReadPeFileAtRva(exePath.c_str(), static_cast<uint32_t>(projSite - game.base), origProjBytes, sizeof(origProjBytes));
+            Check("proj_cache.hooked_site",
+                  projInText && projSite[0] == 0xE8 && projSite[5] == 0x90 &&
+                  std::memcmp(projSite, origProjBytes, sizeof(origProjBytes)) != 0);
+            Check("proj_cache.dynamic_verify", ProjDataCacheVerifyDynamicForTest(game));
 
+            uint8_t origStealBytes[5]{};
             uint8_t* const stealSite = TaskStealFastCallSiteForTest();
-            Check("task_steal.hooked_at_known_site",
-                  stealSite == game.base + 0x031A91B2u && stealSite[0] == 0xE8 &&
-                  std::memcmp(stealSite, origStealBytes, 5) != 0);
-            Check("task_steal.known_addrs", TaskStealFastVerifyKnownAddrsForTest(game.base));
+            const bool stealInText = game.text.Contains(stealSite, sizeof(origStealBytes)) &&
+                                     ReadPeFileAtRva(exePath.c_str(), static_cast<uint32_t>(stealSite - game.base), origStealBytes, sizeof(origStealBytes));
+            Check("task_steal.hooked_site",
+                  stealInText && stealSite[0] == 0xE8 &&
+                  std::memcmp(stealSite, origStealBytes, sizeof(origStealBytes)) != 0);
+            Check("task_steal.dynamic_verify", TaskStealFastVerifyDynamicForTest(game));
 
+            uint8_t origSpinBytes[2]{};
             uint8_t* const spinSite = WorkerSpinSiteForTest();
-            const bool spinInitOk = spinSite == game.base + 0x02611F1Eu &&
-                                    spinSite[0] == 8 && spinSite[1] == 0x72;
+            const bool spinInText = game.text.Contains(spinSite, sizeof(origSpinBytes)) &&
+                                    ReadPeFileAtRva(exePath.c_str(), static_cast<uint32_t>(spinSite - game.base), origSpinBytes, sizeof(origSpinBytes));
+            const bool spinInitOk = spinInText && spinSite[0] == 8 && spinSite[1] == 0x72 &&
+                                    std::memcmp(spinSite, origSpinBytes, sizeof(origSpinBytes)) != 0;
             ApplyWorkerSpin(16);
-            const bool spinLiveOk = spinSite && spinSite[0] == 16 && spinSite[1] == 0x72;
+            const bool spinLiveOk = spinInText && spinSite[0] == 16 && spinSite[1] == 0x72;
             ApplyWorkerSpin(8);
-            const bool spinBackOk = spinSite && spinSite[0] == 8 && spinSite[1] == 0x72;
-            Check("worker_spin.known_site_and_live_toggle", spinInitOk && spinLiveOk && spinBackOk);
+            const bool spinBackOk = spinInText && spinSite[0] == 8 && spinSite[1] == 0x72;
+            Check("worker_spin.site_and_live_toggle", spinInitOk && spinLiveOk && spinBackOk);
 
             volatile LONG* regSlot = nullptr;
             volatile LONG* addSlot = nullptr;
             StreamGranularitySlotsForTest(regSlot, addSlot);
-            Check("stream.found_at_known_slots",
-                  reinterpret_cast<uintptr_t>(regSlot) == reinterpret_cast<uintptr_t>(game.base + 0x9ED3578) &&
-                  reinterpret_cast<uintptr_t>(addSlot) == reinterpret_cast<uintptr_t>(game.base + 0x9ED3574));
+            Check("stream.found_slots",
+                  game.data.Contains(const_cast<const LONG*>(regSlot), sizeof(LONG)) &&
+                  game.data.Contains(const_cast<const LONG*>(addSlot), sizeof(LONG)) &&
+                  regSlot != addSlot);
             Check("stream.applied_values", regSlot && addSlot && *regSlot == 2 && *addSlot == 30);
 
+            uint8_t origGcBytes[5]{};
             uint8_t* const gcCallSite = GcPassAfterBusyCallSiteForTest();
             uint32_t offTime = 0, offFull = 0, offDelay = 0;
             const volatile float* gcIntervalPtr = nullptr;
             GcPassAfterBusyOffsetsForTest(offTime, offFull, offDelay, gcIntervalPtr);
-            Check("gc_defer.hooked_at_known_site",
-                  gcCallSite == game.base + 0x02581C10 && gcCallSite[0] == 0xE8 &&
-                  std::memcmp(gcCallSite, origGcBytes, 5) != 0);
+            const bool gcInText = game.text.Contains(gcCallSite, sizeof(origGcBytes)) &&
+                                  ReadPeFileAtRva(exePath.c_str(), static_cast<uint32_t>(gcCallSite - game.base), origGcBytes, sizeof(origGcBytes));
+            Check("gc_defer.hooked_site",
+                  gcInText && gcCallSite[0] == 0xE8 &&
+                  std::memcmp(gcCallSite, origGcBytes, sizeof(origGcBytes)) != 0);
             Check("gc_defer.decoded_offsets",
                   offTime == 0x0ED0u && offFull == 0x0ED4u && offDelay == 0x0ED5u &&
-                  reinterpret_cast<uintptr_t>(gcIntervalPtr) == reinterpret_cast<uintptr_t>(game.base + 0x09ED3F18));
+                  game.data.Contains(const_cast<const float*>(gcIntervalPtr), sizeof(float)));
 
+            uint8_t origTickBytes[5]{};
             uint8_t* const callSite = HitchLedgerCallSiteForTest();
-            Check("hitch.hooked_at_known_site",
-                  callSite == game.base + 0x06863C5 && callSite[0] == 0xE8 &&
-                  std::memcmp(callSite, origTickBytes, 5) != 0);
+            const bool tickInText = game.text.Contains(callSite, sizeof(origTickBytes)) &&
+                                    ReadPeFileAtRva(exePath.c_str(), static_cast<uint32_t>(callSite - game.base), origTickBytes, sizeof(origTickBytes));
+            Check("hitch.hooked_site",
+                  tickInText && callSite[0] == 0xE8 &&
+                  std::memcmp(callSite, origTickBytes, sizeof(origTickBytes)) != 0);
             Check("hitch.ring_record_and_csv",
                   HitchLedgerRecordForTest(65000, 42000, 23000, false) &&
                   GetFileAttributesW(hitchCsv.c_str()) != INVALID_FILE_ATTRIBUTES);
@@ -757,6 +767,7 @@ int main(int argc, char** argv)
             bool sawRamIo = false;
             bool sawSubsys = false;
             bool sawBatchIo = false;
+            bool sawV110 = false;
             bool sawGpuAsync = false;
             bool sawAsyncTick = false;
             bool sawProjCache = false;
@@ -777,6 +788,7 @@ int main(int argc, char** argv)
                 if (line.find("[ram-io]") != std::string::npos) sawRamIo = true;
                 if (line.find("[subsys]") != std::string::npos) sawSubsys = true;
                 if (line.find("[batch-io]") != std::string::npos) sawBatchIo = true;
+                if (line.find("[v110]") != std::string::npos) sawV110 = true;
                 if (line.find("[gpu-async]") != std::string::npos) sawGpuAsync = true;
                 if (line.find("[async-tick]") != std::string::npos) sawAsyncTick = true;
                 if (line.find("[proj-cache]") != std::string::npos) sawProjCache = true;
@@ -797,6 +809,7 @@ int main(int argc, char** argv)
             Check("ram_io.install_log", sawRamIo);
             Check("subsys.install_log", sawSubsys);
             Check("batch_io.install_log", sawBatchIo);
+            Check("v110.install_log", sawV110);
             Check("gpu_async.install_log", sawGpuAsync);
             Check("async_tick.install_log", sawAsyncTick);
             Check("proj_cache.install_log", sawProjCache);
@@ -807,72 +820,20 @@ int main(int argc, char** argv)
             Check("hitch.install_log", sawHitch);
 
             ShutdownAllFixes();
-            Check("gpu_cull.restored_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A197CD8u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A19CFF8u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A19D608u) == 0);
-            Check("gpu_vram.restored_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A2502E0u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1E6F18u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A1C8CC0u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A1C8CA8u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED2C08u) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A25B8A0u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1C9090u) == 0);
-            Check("gpu_pipe.restored_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A154030u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A22EED4u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A131C48u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A133928u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A13CFA0u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A13D128u) == 0);
-            Check("engine_tw.restored_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED2BDCu) == 10000 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1C8CDCu) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A261680u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A2639D0u) == 0);
-            Check("ram_io.restored_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1169D8u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED213Cu) == 8 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED2140u) == 4 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A0EC5B0u) == 0);
-            Check("subsys.restored_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A24FF3Cu) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A12CB10u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED31DCu) == 1 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A2448D8u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A10AB38u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A247600u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A10AC80u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1F7388u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A20A7D0u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A20A840u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A19D5F0u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A21B280u) == 0 &&
-                  *reinterpret_cast<volatile uint8_t*>(game.base + 0x0A109040u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A0B9A48u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A22B628u) == 0);
-            Check("batch_io.restored_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A2444C0u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED37C4u) == 32 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED4788u) == 4 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED37E4u) == 8 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A19D5C8u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED2720u) == 128 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED2724u) == 128 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A1E9F08u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A116DE8u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A0B8688u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x09ED18E8u) == 2);
-            Check("gpu_async.restored_ref_values",
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A130E1Cu) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A129D20u) == 0 &&
-                  *reinterpret_cast<volatile LONG*>(game.base + 0x0A19D428u) == 0);
-            Check("gc_defer.restored_bytes", std::memcmp(game.base + 0x02581C10, origGcBytes, 5) == 0);
-            Check("proj_cache.restored_bytes", std::memcmp(game.base + 0x0215D3BB, origProjBytes, 6) == 0);
-            Check("task_steal.restored_bytes", std::memcmp(game.base + 0x031A91B2, origStealBytes, 5) == 0);
-            Check("worker_spin.restored_bytes", std::memcmp(game.base + 0x02611F1E, origSpinBytes, 2) == 0);
-            Check("hitch.restored_bytes", std::memcmp(game.base + 0x06863C5, origTickBytes, 5) == 0);
+            Check("gpu_cull.restored_ref_values", GpuCullingVerifyRestoredForTest());
+            Check("gpu_vram.restored_ref_values", GpuVramVerifyRestoredForTest());
+            Check("gpu_pipe.restored_ref_values", GpuPipelineVerifyRestoredForTest());
+            Check("engine_tw.restored_ref_values", EngineTweaksVerifyRestoredForTest());
+            Check("ram_io.restored_ref_values", RamIoTweaksVerifyRestoredForTest());
+            Check("subsys.restored_ref_values", SubsystemTweaksVerifyRestoredForTest());
+            Check("batch_io.restored_ref_values", BatchStreamingTweaksVerifyRestoredForTest());
+            Check("v110.restored_ref_values", V110TweaksVerifyRestoredForTest());
+            Check("gpu_async.restored_ref_values", GpuAsyncComputeVerifyRestoredForTest());
+            Check("gc_defer.restored_bytes", gcInText && std::memcmp(gcCallSite, origGcBytes, sizeof(origGcBytes)) == 0);
+            Check("proj_cache.restored_bytes", projInText && std::memcmp(projSite, origProjBytes, sizeof(origProjBytes)) == 0);
+            Check("task_steal.restored_bytes", stealInText && std::memcmp(stealSite, origStealBytes, sizeof(origStealBytes)) == 0);
+            Check("worker_spin.restored_bytes", spinInText && std::memcmp(spinSite, origSpinBytes, sizeof(origSpinBytes)) == 0);
+            Check("hitch.restored_bytes", tickInText && std::memcmp(callSite, origTickBytes, sizeof(origTickBytes)) == 0);
             Check("upload_keep.restored_values",
                   minPagesSlot && *minPagesSlot == 5 &&
                   endFrameSite && readEfU32(9) == 20 && readEfU32(43) == 20 && readEfU32(80) == 10);

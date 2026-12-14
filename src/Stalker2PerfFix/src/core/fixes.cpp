@@ -70,6 +70,20 @@ int CountBatchStreamEnabled(const Config& cfg)
            (cfg.shadowCsmCaching ? 1 : 0);
 }
 
+bool AnyV110Enabled(const Config& cfg)
+{
+    return cfg.navQueryPriority || cfg.chaosOptimizedAabb ||
+           cfg.halfResDepthFastClear || cfg.wpAsyncStreamingPriority;
+}
+
+int CountV110Enabled(const Config& cfg)
+{
+    return (cfg.navQueryPriority ? 1 : 0) +
+           (cfg.chaosOptimizedAabb ? 1 : 0) +
+           (cfg.halfResDepthFastClear ? 1 : 0) +
+           (cfg.wpAsyncStreamingPriority ? 1 : 0);
+}
+
 }  // namespace
 
 void InstallAllFixes(const GameModule& game, const Config& cfg)
@@ -179,6 +193,10 @@ void InstallAllFixes(const GameModule& game, const Config& cfg)
         ApplyBatchStreamingTweaks(cfg, true);
     }
 
+    if (AnyV110Enabled(cfg)) {
+        ApplyV110Tweaks(cfg, true);
+    }
+
     if (cfg.gpuAsyncCompute || cfg.customDepthFastClear || cfg.hzbOcclusion) {
         ApplyGpuAsyncCompute(cfg.gpuAsyncCompute, cfg.customDepthFastClear, cfg.hzbOcclusion);
     }
@@ -271,6 +289,7 @@ void TickAllFixes(const Config& cfg)
         active && cfg.slateGlobalInvalidation);
     ApplySubsystemTweaks(cfg, active);
     ApplyBatchStreamingTweaks(cfg, active);
+    ApplyV110Tweaks(cfg, active);
     ApplyGpuAsyncCompute(
         active && cfg.gpuAsyncCompute,
         active && cfg.customDepthFastClear,
@@ -306,7 +325,7 @@ void TickAllFixes(const Config& cfg)
 
 void OnConfigReloaded(const Config& cfg)
 {
-    LogDebug("[core] config reloaded: Enabled=%d LogLevel=%d GpuSceneParallelUpload=%d UploadKeep=%d/%d ParShadows=%d GpuCull=%d/%d/%d/%d/%d GpuVram=%d/%d/%d/%d/%d/%d/%d/%d GpuPipe=%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d EngineTw=%d/%d/%d/%d/%d/%d RamIo=%d/%d/%d/%d/%d/%d Subsys=%d/22 BatchIo=%d/15 GpuAsync=%d/%d/%d StreamReg=%d StreamAddPrim=%d AsyncTick=%d/%d/%d Stage5=%d/%d/%d GcDefer=%ds HitchLedger=%d",
+    LogDebug("[core] config reloaded: Enabled=%d LogLevel=%d GpuSceneParallelUpload=%d UploadKeep=%d/%d ParShadows=%d GpuCull=%d/%d/%d/%d/%d GpuVram=%d/%d/%d/%d/%d/%d/%d/%d GpuPipe=%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d EngineTw=%d/%d/%d/%d/%d/%d RamIo=%d/%d/%d/%d/%d/%d Subsys=%d/22 BatchIo=%d/15 V110=%d/4 GpuAsync=%d/%d/%d StreamReg=%d StreamAddPrim=%d AsyncTick=%d/%d/%d Stage5=%d/%d/%d GcDefer=%ds HitchLedger=%d",
              cfg.enabled ? 1 : 0, cfg.logLevel, cfg.gpuSceneParallelUpload ? 1 : 0,
              cfg.uploadMemoryKeepFrames, cfg.uploadFastAllocatorMinPages,
              cfg.parallelNonWholeSceneShadows ? 1 : 0,
@@ -330,6 +349,7 @@ void OnConfigReloaded(const Config& cfg)
              cfg.sceneRenderTargetResizeMethod, cfg.d3d12UpdateTex3DCompute ? 1 : 0, cfg.slateGlobalInvalidation ? 1 : 0,
              CountSubsysEnabled(cfg),
              CountBatchStreamEnabled(cfg),
+             CountV110Enabled(cfg),
              cfg.gpuAsyncCompute ? 1 : 0, cfg.customDepthFastClear ? 1 : 0, cfg.hzbOcclusion ? 1 : 0,
              cfg.streamRegisterGranularity, cfg.streamAddPrimitiveGranularity,
              cfg.asyncTickDispatch ? 1 : 0, cfg.asyncTickCleanup ? 1 : 0, cfg.concurrentTickQueue ? 1 : 0,
@@ -355,6 +375,7 @@ void ShutdownAllFixes()
     ApplyRamIoTweaks(0, 0, 0, 0, false, false);
     ApplySubsystemTweaks(ActiveConfig(), false);
     ApplyBatchStreamingTweaks(ActiveConfig(), false);
+    ApplyV110Tweaks(ActiveConfig(), false);
     ApplyStreamGranularity(0, 0);
     ApplyParallelTick(false, false, false);
     ShutdownProjDataCache();

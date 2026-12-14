@@ -36,7 +36,6 @@ struct GpuVar {
     size_t nameBytes;
     VarKind kind;
     VarGroup group;
-    uint32_t expectedSlotRva;
     void* addr = nullptr;  // int32_t* volatile* for TcvInt, uint8_t* volatile* for TcvBool, volatile LONG* for RefInt
     bool ours = false;
     bool reportedOther = false;
@@ -57,18 +56,18 @@ constexpr wchar_t kCustomDepthFastClear[] = L"r.CustomDepthEnableFastClear";
 constexpr wchar_t kHzbOcclusion[] = L"r.HZBOcclusion";
 
 GpuVar g_vars[] = {
-    {"Nanite.AsyncComputeCullBin", kNaniteCullBin, sizeof(kNaniteCullBin), VarKind::TcvBool, VarGroup::AsyncCompute, 0x0A1757A8u},
-    {"SceneDepthHZBAsyncCompute", kSceneDepthHzb, sizeof(kSceneDepthHzb), VarKind::TcvInt, VarGroup::AsyncCompute, 0x0A129DF0u},
-    {"VSM.OnePassAsyncCompute", kVsmOnePass, sizeof(kVsmOnePass), VarKind::TcvBool, VarGroup::AsyncCompute, 0x0A1ADC98u},
-    {"VSM.DirectionalAsyncCompute", kVsmDirectional, sizeof(kVsmDirectional), VarKind::TcvBool, VarGroup::AsyncCompute, 0x0A1ADCB0u},
-    {"Lumen.NaniteAsyncRaster", kLumenNaniteRast, sizeof(kLumenNaniteRast), VarKind::TcvInt, VarGroup::AsyncCompute, 0x0A1606A0u},
-    {"Lumen.FrontLayerAsyncCompute", kLumenTranslucency, sizeof(kLumenTranslucency), VarKind::TcvBool, VarGroup::AsyncCompute, 0x0A129E98u},
-    {"VolumetricFog.AsyncCompute", kVolumetricFog, sizeof(kVolumetricFog), VarKind::TcvBool, VarGroup::AsyncCompute, 0x0A129E80u},
-    {"VolumetricRT.PreferAsync", kVolumetricRt, sizeof(kVolumetricRt), VarKind::TcvInt, VarGroup::AsyncCompute, 0x0A1BE598u},
-    {"DFShadowAsyncCompute", kDfShadow, sizeof(kDfShadow), VarKind::RefInt, VarGroup::AsyncCompute, 0x0A130E1Cu},
-    {"TranslucencyClearAsync", kTranslucencyClear, sizeof(kTranslucencyClear), VarKind::RefInt, VarGroup::AsyncCompute, 0x0A129D20u},
-    {"CustomDepthEnableFastClear", kCustomDepthFastClear, sizeof(kCustomDepthFastClear), VarKind::TcvBool, VarGroup::CustomDepthFastClear, 0x0A1293C8u},
-    {"HZBOcclusion", kHzbOcclusion, sizeof(kHzbOcclusion), VarKind::RefInt, VarGroup::HzbOcclusion, 0x0A19D428u},
+    {"Nanite.AsyncComputeCullBin", kNaniteCullBin, sizeof(kNaniteCullBin), VarKind::TcvBool, VarGroup::AsyncCompute},
+    {"SceneDepthHZBAsyncCompute", kSceneDepthHzb, sizeof(kSceneDepthHzb), VarKind::TcvInt, VarGroup::AsyncCompute},
+    {"VSM.OnePassAsyncCompute", kVsmOnePass, sizeof(kVsmOnePass), VarKind::TcvBool, VarGroup::AsyncCompute},
+    {"VSM.DirectionalAsyncCompute", kVsmDirectional, sizeof(kVsmDirectional), VarKind::TcvBool, VarGroup::AsyncCompute},
+    {"Lumen.NaniteAsyncRaster", kLumenNaniteRast, sizeof(kLumenNaniteRast), VarKind::TcvInt, VarGroup::AsyncCompute},
+    {"Lumen.FrontLayerAsyncCompute", kLumenTranslucency, sizeof(kLumenTranslucency), VarKind::TcvBool, VarGroup::AsyncCompute},
+    {"VolumetricFog.AsyncCompute", kVolumetricFog, sizeof(kVolumetricFog), VarKind::TcvBool, VarGroup::AsyncCompute},
+    {"VolumetricRT.PreferAsync", kVolumetricRt, sizeof(kVolumetricRt), VarKind::TcvInt, VarGroup::AsyncCompute},
+    {"DFShadowAsyncCompute", kDfShadow, sizeof(kDfShadow), VarKind::RefInt, VarGroup::AsyncCompute},
+    {"TranslucencyClearAsync", kTranslucencyClear, sizeof(kTranslucencyClear), VarKind::RefInt, VarGroup::AsyncCompute},
+    {"CustomDepthEnableFastClear", kCustomDepthFastClear, sizeof(kCustomDepthFastClear), VarKind::TcvBool, VarGroup::CustomDepthFastClear},
+    {"HZBOcclusion", kHzbOcclusion, sizeof(kHzbOcclusion), VarKind::RefInt, VarGroup::HzbOcclusion},
 };
 
 constexpr char kRegTcv[] =
@@ -368,11 +367,29 @@ size_t GpuAsyncComputeFoundCountForTest()
     return n;
 }
 
-bool GpuAsyncComputeVerifyKnownAddrsForTest(const uint8_t* base)
+bool GpuAsyncComputeVerifyDynamicForTest(const GameModule& game)
+{
+    constexpr size_t kCount = sizeof(g_vars) / sizeof(g_vars[0]);
+    for (size_t i = 0; i < kCount; ++i) {
+        const auto& v = g_vars[i];
+        const size_t sz = (v.kind == VarKind::RefInt) ? sizeof(LONG) : sizeof(void*);
+        if (!v.addr || !game.data.Contains(v.addr, sz)) return false;
+        for (size_t j = 0; j < i; ++j) {
+            if (g_vars[j].addr == v.addr) return false;
+        }
+        if (v.kind == VarKind::RefInt) {
+            if (!v.ours || *static_cast<const volatile LONG*>(v.addr) != 1) return false;
+        }
+    }
+    return true;
+}
+
+bool GpuAsyncComputeVerifyRestoredForTest()
 {
     for (const auto& v : g_vars) {
-        if (reinterpret_cast<uintptr_t>(v.addr) != reinterpret_cast<uintptr_t>(base + v.expectedSlotRva)) {
-            return false;
+        if (v.ours) return false;
+        if (v.kind == VarKind::RefInt) {
+            if (*static_cast<const volatile LONG*>(v.addr) != 0) return false;
         }
     }
     return true;

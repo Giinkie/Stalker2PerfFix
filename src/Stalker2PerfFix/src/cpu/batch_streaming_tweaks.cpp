@@ -33,7 +33,6 @@ struct BatchVar {
     size_t nameBytes;
     BatchKind kind;
     int32_t stockVal;
-    uint32_t expectedSlotRva;
     void* addr = nullptr;
     bool searched = false;
     bool ours = false;
@@ -59,21 +58,21 @@ constexpr wchar_t kMaxPrecacheRequestsInFlight[] = L"s.MaxPrecacheRequestsInFlig
 constexpr wchar_t kShadowCsmCaching[] = L"r.Shadow.CSMCaching";
 
 BatchVar g_batchVars[] = {
-    {"Fx.BatchAsync", kFxBatchAsync, sizeof(kFxBatchAsync), BatchKind::RefInt, 0, 0x0A2444C0u},
-    {"Fx.BatchAsyncBatchSize", kFxBatchAsyncSize, sizeof(kFxBatchAsyncSize), BatchKind::RefInt, 32, 0x09ED37C4u},
-    {"Fx.EarlyScheduleAsync", kFxEarlyScheduleAsync, sizeof(kFxEarlyScheduleAsync), BatchKind::TcvInt, 0, 0x0A2444A8u},
-    {"Niagara.TickBatchSize", kNiagaraTickBatchSize, sizeof(kNiagaraTickBatchSize), BatchKind::RefInt, 4, 0x09ED4788u},
-    {"ParticleManager.AsyncBatchSize", kParticleManagerAsyncBatchSize, sizeof(kParticleManagerAsyncBatchSize), BatchKind::RefInt, 8, 0x09ED37E4u},
-    {"FrustumCull.NumPrimitivesPerTask", kFrustumCullPrimitivesPerTask, sizeof(kFrustumCullPrimitivesPerTask), BatchKind::RefInt, 0, 0x0A19D5C8u},
-    {"LumenScene.PrimitivesPerTask", kLumenScenePrimitivesPerTask, sizeof(kLumenScenePrimitivesPerTask), BatchKind::RefInt, 128, 0x09ED2720u},
-    {"LumenScene.MeshCardsPerTask", kLumenSceneMeshCardsPerTask, sizeof(kLumenSceneMeshCardsPerTask), BatchKind::RefInt, 128, 0x09ED2724u},
-    {"PostProcessing.PreferCompute", kPostProcessingPreferCompute, sizeof(kPostProcessingPreferCompute), BatchKind::TcvInt, 0, 0x0A182B08u},
-    {"Streaming.AmortizeCPUToGPUCopy", kStreamingAmortizeCopy, sizeof(kStreamingAmortizeCopy), BatchKind::TcvInt, 0, 0x0A25BA10u},
-    {"ShaderLibrary.AsyncIODontCache", kShaderLibraryAsyncDontCache, sizeof(kShaderLibraryAsyncDontCache), BatchKind::RefInt, 0, 0x0A1E9F08u},
-    {"PakCache.UseNewTrim", kPakCacheUseNewTrim, sizeof(kPakCacheUseNewTrim), BatchKind::RefInt, 0, 0x0A116DE8u},
-    {"Streaming.ProcessPrestreaming", kStreamingPrestreamingRequests, sizeof(kStreamingPrestreamingRequests), BatchKind::RefInt, 0, 0x0A0B8688u},
-    {"Streaming.MaxPrecacheInFlight", kMaxPrecacheRequestsInFlight, sizeof(kMaxPrecacheRequestsInFlight), BatchKind::RefInt, 2, 0x09ED18E8u},
-    {"Shadow.CSMCaching", kShadowCsmCaching, sizeof(kShadowCsmCaching), BatchKind::TcvInt, 0, 0x0A1AD528u},
+    {"Fx.BatchAsync", kFxBatchAsync, sizeof(kFxBatchAsync), BatchKind::RefInt, 0},
+    {"Fx.BatchAsyncBatchSize", kFxBatchAsyncSize, sizeof(kFxBatchAsyncSize), BatchKind::RefInt, 32},
+    {"Fx.EarlyScheduleAsync", kFxEarlyScheduleAsync, sizeof(kFxEarlyScheduleAsync), BatchKind::TcvInt, 0},
+    {"Niagara.TickBatchSize", kNiagaraTickBatchSize, sizeof(kNiagaraTickBatchSize), BatchKind::RefInt, 4},
+    {"ParticleManager.AsyncBatchSize", kParticleManagerAsyncBatchSize, sizeof(kParticleManagerAsyncBatchSize), BatchKind::RefInt, 8},
+    {"FrustumCull.NumPrimitivesPerTask", kFrustumCullPrimitivesPerTask, sizeof(kFrustumCullPrimitivesPerTask), BatchKind::RefInt, 0},
+    {"LumenScene.PrimitivesPerTask", kLumenScenePrimitivesPerTask, sizeof(kLumenScenePrimitivesPerTask), BatchKind::RefInt, 128},
+    {"LumenScene.MeshCardsPerTask", kLumenSceneMeshCardsPerTask, sizeof(kLumenSceneMeshCardsPerTask), BatchKind::RefInt, 128},
+    {"PostProcessing.PreferCompute", kPostProcessingPreferCompute, sizeof(kPostProcessingPreferCompute), BatchKind::TcvInt, 0},
+    {"Streaming.AmortizeCPUToGPUCopy", kStreamingAmortizeCopy, sizeof(kStreamingAmortizeCopy), BatchKind::TcvInt, 0},
+    {"ShaderLibrary.AsyncIODontCache", kShaderLibraryAsyncDontCache, sizeof(kShaderLibraryAsyncDontCache), BatchKind::RefInt, 0},
+    {"PakCache.UseNewTrim", kPakCacheUseNewTrim, sizeof(kPakCacheUseNewTrim), BatchKind::RefInt, 0},
+    {"Streaming.ProcessPrestreaming", kStreamingPrestreamingRequests, sizeof(kStreamingPrestreamingRequests), BatchKind::RefInt, 0},
+    {"Streaming.MaxPrecacheInFlight", kMaxPrecacheRequestsInFlight, sizeof(kMaxPrecacheRequestsInFlight), BatchKind::RefInt, 2},
+    {"Shadow.CSMCaching", kShadowCsmCaching, sizeof(kShadowCsmCaching), BatchKind::TcvInt, 0},
 };
 
 constexpr size_t kBatchVarCount = sizeof(g_batchVars) / sizeof(g_batchVars[0]);
@@ -390,11 +389,28 @@ size_t BatchStreamingTweaksFoundCountForTest()
     return n;
 }
 
-bool BatchStreamingTweaksVerifyKnownAddrsForTest(const uint8_t* base)
+bool BatchStreamingTweaksVerifyDynamicForTest(const GameModule& game)
+{
+    for (size_t i = 0; i < kBatchVarCount; ++i) {
+        const auto& v = g_batchVars[i];
+        const size_t sz = (v.kind == BatchKind::RefInt) ? sizeof(LONG) : sizeof(void*);
+        if (!v.addr || !game.data.Contains(v.addr, sz)) return false;
+        for (size_t j = 0; j < i; ++j) {
+            if (g_batchVars[j].addr == v.addr) return false;
+        }
+        if (v.kind == BatchKind::RefInt) {
+            if (!v.ours || *static_cast<const volatile LONG*>(v.addr) != v.applied || v.applied == v.stockVal) return false;
+        }
+    }
+    return true;
+}
+
+bool BatchStreamingTweaksVerifyRestoredForTest()
 {
     for (const auto& v : g_batchVars) {
-        if (reinterpret_cast<uintptr_t>(v.addr) != reinterpret_cast<uintptr_t>(base + v.expectedSlotRva)) {
-            return false;
+        if (v.ours) return false;
+        if (v.kind == BatchKind::RefInt) {
+            if (*static_cast<const volatile LONG*>(v.addr) != v.stockVal) return false;
         }
     }
     return true;

@@ -101,19 +101,30 @@ bool ParseModule(GameModule& out, HMODULE module)
 
 bool NoteGameBuild(const GameModule& game)
 {
-    constexpr uint32_t kKnownSteamTimestamp = 0x2B1AEEBFu;
-    constexpr uint32_t kKnownSteamSizeOfImage = 0x0B954000u;
+    constexpr uint32_t kKnownSteamLatestTimestamp = 0xB3C6C8B4u;
+    constexpr uint32_t kKnownSteamLatestSizeOfImage = 0x0B95C000u;
+    constexpr uint32_t kKnownSteamPrevTimestamp = 0x2B1AEEBFu;
+    constexpr uint32_t kKnownSteamPrevSizeOfImage = 0x0B954000u;
+    constexpr uint32_t kKnownWinGdkTimestamp = 0xBCFCD877u;
+    constexpr uint32_t kKnownWinGdkSizeOfImage = 0x0AD8C000u;
 
-    const bool known = (game.timeDateStamp == kKnownSteamTimestamp && game.sizeOfImage == kKnownSteamSizeOfImage);
-    if (known) {
+    const bool knownSteam =
+        (game.timeDateStamp == kKnownSteamLatestTimestamp && game.sizeOfImage == kKnownSteamLatestSizeOfImage) ||
+        (game.timeDateStamp == kKnownSteamPrevTimestamp && game.sizeOfImage == kKnownSteamPrevSizeOfImage);
+    const bool knownWinGdk =
+        (game.timeDateStamp == kKnownWinGdkTimestamp && game.sizeOfImage == kKnownWinGdkSizeOfImage);
+    if (knownSteam) {
         Log("[core] game build verified: Steam (TimeDateStamp 0x%08X, SizeOfImage 0x%X)",
             game.timeDateStamp, game.sizeOfImage);
+    } else if (knownWinGdk) {
+        Log("[core] game build verified: Xbox/MS Store WinGDK (TimeDateStamp 0x%08X, SizeOfImage 0x%X)",
+            game.timeDateStamp, game.sizeOfImage);
     } else {
-        Log("[core] game build not recognised (TimeDateStamp 0x%08X, SizeOfImage 0x%X): baseline is Steam "
-            "0x%08X / 0x%X; fixes verify patterns safely and skip mismatches",
-            game.timeDateStamp, game.sizeOfImage, kKnownSteamTimestamp, kKnownSteamSizeOfImage);
+        Log("[core] game build fingerprint: TimeDateStamp 0x%08X, SizeOfImage 0x%X "
+            "(dynamic pattern scan active; each fix verifies its own signatures and skips mismatches)",
+            game.timeDateStamp, game.sizeOfImage);
     }
-    return known;
+    return knownSteam || knownWinGdk;
 }
 
 std::vector<uint8_t*> FindPatternAll(const Section& sec, const char* pattern, size_t maxHits)

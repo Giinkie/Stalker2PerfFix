@@ -115,7 +115,7 @@ void InitForGame(HMODULE selfModule)
     OpenLog(workDir + L"\\Stalker2PerfFix.log");
     Log("[core] Stalker2PerfFix v%s%s initialized (mode: asi)", S2PF_VERSION, S2PF_RELEASE_SUFFIX);
     if (usedExeFallback) {
-        Log("[core] using Stalker2PerfFix.ini from game Win64 directory");
+        Log("[core] using Stalker2PerfFix.ini from game binary directory");
     }
 #else
     g_iniPath = selfDir + L"\\Stalker2PerfFix.ini";
@@ -191,7 +191,8 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
 #endif
 
         const std::wstring hostName = s2pf::BaseName(s2pf::ModulePath(nullptr));
-        if (_wcsicmp(hostName.c_str(), L"Stalker2-Win64-Shipping.exe") == 0) {
+        if (_wcsicmp(hostName.c_str(), L"Stalker2-Win64-Shipping.exe") == 0 ||
+            _wcsicmp(hostName.c_str(), L"Stalker2-WinGDK-Shipping.exe") == 0) {
             s2pf::InitForGame(hModule);
         }
         break;

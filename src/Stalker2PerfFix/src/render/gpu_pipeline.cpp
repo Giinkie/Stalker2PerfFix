@@ -29,7 +29,6 @@ struct PipeVar {
     size_t nameBytes;
     PipeKind kind;
     int32_t stockVal;
-    uint32_t expectedSlotRva;
     void* addr = nullptr;
     bool searched = false;
     bool ours = false;
@@ -52,18 +51,18 @@ constexpr wchar_t kGtSyncType[] = L"r.GTSyncType";
 constexpr wchar_t kFfxFiAllowAsync[] = L"r.FidelityFX.FI.AllowAsyncWorkloads";
 
 PipeVar g_pipeVars[] = {
-    {"Lumen.SortTraceTiles", kLumenSortTraceTiles, sizeof(kLumenSortTraceTiles), PipeKind::RefInt, 0, 0x0A154030u},
-    {"SkinCache.ParallelDispatch", kSkinCacheParallelDispatch, sizeof(kSkinCacheParallelDispatch), PipeKind::RefInt, 0, 0x0A22EED4u},
-    {"DistanceFields.MergeUpdateBounds", kDistanceFieldsMergeBounds, sizeof(kDistanceFieldsMergeBounds), PipeKind::RefBool, 0, 0x0A131C48u},
-    {"GPUScene.SortGenNanite", kGpuSceneSortGenNanite, sizeof(kGpuSceneSortGenNanite), PipeKind::RefBool, 0, 0x0A133928u},
-    {"Nanite.FastVisBufferClear", kNaniteFastVisClear, sizeof(kNaniteFastVisClear), PipeKind::TcvInt, 1, 0x0A1755D0u},
-    {"VSM.UseLightExtentMask", kVsmUseLightExtent, sizeof(kVsmUseLightExtent), PipeKind::TcvBool, 0, 0x0A1B9070u},
-    {"VSM.DynamicHZB", kVsmDynamicHzb, sizeof(kVsmDynamicHzb), PipeKind::TcvInt, 0, 0x0A1B6530u},
-    {"VolumetricCloud.EarlyOut", kCloudEarlyOut, sizeof(kCloudEarlyOut), PipeKind::TcvBool, 0, 0x0A1BBA38u},
-    {"Hair.ComputeRasterCulling", kHairComputeRasterCull, sizeof(kHairComputeRasterCull), PipeKind::RefInt, 0, 0x0A13CFA0u},
-    {"Hair.TileCompaction", kHairTileCompaction, sizeof(kHairTileCompaction), PipeKind::RefInt, 0, 0x0A13D128u},
-    {"Engine.GTSyncType", kGtSyncType, sizeof(kGtSyncType), PipeKind::TcvInt, 0, 0x0A25DE78u},
-    {"FidelityFX.FI.AllowAsync", kFfxFiAllowAsync, sizeof(kFfxFiAllowAsync), PipeKind::TcvInt, 0, 0x0B1853F8u},
+    {"Lumen.SortTraceTiles", kLumenSortTraceTiles, sizeof(kLumenSortTraceTiles), PipeKind::RefInt, 0},
+    {"SkinCache.ParallelDispatch", kSkinCacheParallelDispatch, sizeof(kSkinCacheParallelDispatch), PipeKind::RefInt, 0},
+    {"DistanceFields.MergeUpdateBounds", kDistanceFieldsMergeBounds, sizeof(kDistanceFieldsMergeBounds), PipeKind::RefBool, 0},
+    {"GPUScene.SortGenNanite", kGpuSceneSortGenNanite, sizeof(kGpuSceneSortGenNanite), PipeKind::RefBool, 0},
+    {"Nanite.FastVisBufferClear", kNaniteFastVisClear, sizeof(kNaniteFastVisClear), PipeKind::TcvInt, 1},
+    {"VSM.UseLightExtentMask", kVsmUseLightExtent, sizeof(kVsmUseLightExtent), PipeKind::TcvBool, 0},
+    {"VSM.DynamicHZB", kVsmDynamicHzb, sizeof(kVsmDynamicHzb), PipeKind::TcvInt, 0},
+    {"VolumetricCloud.EarlyOut", kCloudEarlyOut, sizeof(kCloudEarlyOut), PipeKind::TcvBool, 0},
+    {"Hair.ComputeRasterCulling", kHairComputeRasterCull, sizeof(kHairComputeRasterCull), PipeKind::RefInt, 0},
+    {"Hair.TileCompaction", kHairTileCompaction, sizeof(kHairTileCompaction), PipeKind::RefInt, 0},
+    {"Engine.GTSyncType", kGtSyncType, sizeof(kGtSyncType), PipeKind::TcvInt, 0},
+    {"FidelityFX.FI.AllowAsync", kFfxFiAllowAsync, sizeof(kFfxFiAllowAsync), PipeKind::TcvInt, 0},
 };
 
 constexpr size_t kPipeVarCount = sizeof(g_pipeVars) / sizeof(g_pipeVars[0]);
@@ -510,11 +509,40 @@ size_t GpuPipelineFoundCountForTest()
     return n;
 }
 
-bool GpuPipelineVerifyKnownAddrsForTest(const uint8_t* base)
+bool GpuPipelineVerifyDynamicForTest(const GameModule& game)
+{
+    for (size_t i = 0; i < kPipeVarCount; ++i) {
+        const auto& v = g_pipeVars[i];
+        const size_t sz = (v.kind == PipeKind::RefBool) ? sizeof(uint8_t)
+                          : (v.kind == PipeKind::RefInt) ? sizeof(LONG)
+                                                         : sizeof(void*);
+        if (!v.addr || !game.data.Contains(v.addr, sz)) return false;
+        for (size_t j = 0; j < i; ++j) {
+            if (g_pipeVars[j].addr == v.addr) return false;
+        }
+        if (v.kind == PipeKind::RefInt) {
+            if (!v.ours || *static_cast<const volatile LONG*>(v.addr) != v.applied || v.applied == v.stockVal) return false;
+        } else if (v.kind == PipeKind::RefBool) {
+            if (!v.ours ||
+                *static_cast<const volatile uint8_t*>(v.addr) != static_cast<uint8_t>(v.applied) ||
+                v.applied == v.stockVal) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool GpuPipelineVerifyRestoredForTest()
 {
     for (const auto& v : g_pipeVars) {
-        if (reinterpret_cast<uintptr_t>(v.addr) != reinterpret_cast<uintptr_t>(base + v.expectedSlotRva)) {
-            return false;
+        if (v.ours) return false;
+        if (v.kind == PipeKind::RefInt) {
+            if (*static_cast<const volatile LONG*>(v.addr) != v.stockVal) return false;
+        } else if (v.kind == PipeKind::RefBool) {
+            if (*static_cast<const volatile uint8_t*>(v.addr) != static_cast<uint8_t>(v.stockVal != 0 ? 1 : 0)) {
+                return false;
+            }
         }
     }
     return true;

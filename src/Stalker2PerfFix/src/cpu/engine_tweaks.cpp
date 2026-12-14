@@ -24,7 +24,6 @@ struct TweakVar {
     size_t nameBytes;
     TweakKind kind;
     int32_t stockVal;
-    uint32_t expectedSlotRva;
     void* addr = nullptr;
     bool searched = false;
     bool ours = false;
@@ -41,12 +40,12 @@ constexpr wchar_t kWpAsyncUpdateStreaming[] = L"wp.Runtime.UpdateStreaming.Enabl
 constexpr wchar_t kLimitPoolSizeToVram[] = L"r.Streaming.LimitPoolSizeToVRAM";
 
 TweakVar g_tweakVars[] = {
-    {"Tick.AllowBatchedTicks", kAllowBatchedTicks, sizeof(kAllowBatchedTicks), TweakKind::TcvInt, 0, 0x0A25CE68u},
-    {"D3D12.MaxCommandsPerList", kD3d12MaxCommandsPerList, sizeof(kD3d12MaxCommandsPerList), TweakKind::RefInt, 10000, 0x09ED2BDCu},
-    {"D3D12.OuterOcclusionQuery", kD3d12OuterOcclusionQuery, sizeof(kD3d12OuterOcclusionQuery), TweakKind::RefInt, 0, 0x0A1C8CDCu},
-    {"Streaming.AdaptiveAddToWorld", kAdaptiveAddToWorld, sizeof(kAdaptiveAddToWorld), TweakKind::RefInt, 0, 0x0A261680u},
-    {"WP.AsyncUpdateStreaming", kWpAsyncUpdateStreaming, sizeof(kWpAsyncUpdateStreaming), TweakKind::RefBool, 0, 0x0A2639D0u},
-    {"Streaming.LimitPoolToVRAM", kLimitPoolSizeToVram, sizeof(kLimitPoolSizeToVram), TweakKind::TcvInt, 0, 0x0A25BF58u},
+    {"Tick.AllowBatchedTicks", kAllowBatchedTicks, sizeof(kAllowBatchedTicks), TweakKind::TcvInt, 0},
+    {"D3D12.MaxCommandsPerList", kD3d12MaxCommandsPerList, sizeof(kD3d12MaxCommandsPerList), TweakKind::RefInt, 10000},
+    {"D3D12.OuterOcclusionQuery", kD3d12OuterOcclusionQuery, sizeof(kD3d12OuterOcclusionQuery), TweakKind::RefInt, 0},
+    {"Streaming.AdaptiveAddToWorld", kAdaptiveAddToWorld, sizeof(kAdaptiveAddToWorld), TweakKind::RefInt, 0},
+    {"WP.AsyncUpdateStreaming", kWpAsyncUpdateStreaming, sizeof(kWpAsyncUpdateStreaming), TweakKind::RefBool, 0},
+    {"Streaming.LimitPoolToVRAM", kLimitPoolSizeToVram, sizeof(kLimitPoolSizeToVram), TweakKind::TcvInt, 0},
 };
 
 constexpr size_t kTweakVarCount = sizeof(g_tweakVars) / sizeof(g_tweakVars[0]);
@@ -483,11 +482,40 @@ size_t EngineTweaksFoundCountForTest()
     return n;
 }
 
-bool EngineTweaksVerifyKnownAddrsForTest(const uint8_t* base)
+bool EngineTweaksVerifyDynamicForTest(const GameModule& game)
+{
+    for (size_t i = 0; i < kTweakVarCount; ++i) {
+        const auto& v = g_tweakVars[i];
+        const size_t sz = (v.kind == TweakKind::RefBool) ? sizeof(uint8_t)
+                          : (v.kind == TweakKind::RefInt) ? sizeof(LONG)
+                                                          : sizeof(void*);
+        if (!v.addr || !game.data.Contains(v.addr, sz)) return false;
+        for (size_t j = 0; j < i; ++j) {
+            if (g_tweakVars[j].addr == v.addr) return false;
+        }
+        if (v.kind == TweakKind::RefInt) {
+            if (!v.ours || *static_cast<const volatile LONG*>(v.addr) != v.applied || v.applied == v.stockVal) return false;
+        } else if (v.kind == TweakKind::RefBool) {
+            if (!v.ours ||
+                *static_cast<const volatile uint8_t*>(v.addr) != static_cast<uint8_t>(v.applied) ||
+                v.applied == v.stockVal) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool EngineTweaksVerifyRestoredForTest()
 {
     for (const auto& v : g_tweakVars) {
-        if (reinterpret_cast<uintptr_t>(v.addr) != reinterpret_cast<uintptr_t>(base + v.expectedSlotRva)) {
-            return false;
+        if (v.ours) return false;
+        if (v.kind == TweakKind::RefInt) {
+            if (*static_cast<const volatile LONG*>(v.addr) != v.stockVal) return false;
+        } else if (v.kind == TweakKind::RefBool) {
+            if (*static_cast<const volatile uint8_t*>(v.addr) != static_cast<uint8_t>(v.stockVal != 0 ? 1 : 0)) {
+                return false;
+            }
         }
     }
     return true;
