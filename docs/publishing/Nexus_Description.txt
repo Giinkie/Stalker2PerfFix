@@ -1,0 +1,118 @@
+[size=4][b]Description[/b][/size]
+
+[size=5][b]Stalker2PerfFix (version.dll/ASI)[/b][/size]
+
+Native C++20 Win64 performance, frame-pacing, and stutter-reduction DLL/ASI mod for [b]S.T.A.L.K.E.R. 2: Heart of Chornobyl[/b] (Steam and Xbox/MS Store).
+
+[b]Strict rule: Same image, same gameplay.[/b]
+None of the default fixes downgrade textures, shadows, lighting, LODs, foliage, or draw distance.
+
+[line]
+[size=4][b]Key Features[/b][/size]
+[list]
+[*][b]69 active zero-loss optimizations[/b] (+ 25 optional opt-in switches in [i]Stalker2PerfFix.ini[/i]) across D3D12 (including compute 3D texture updates and half-res depth fast clear), GPU culling/pipeline, async ticks, elevated async navigation and World Partition streaming task priorities, SIMD Chaos AABB transforms, busy-frame GC deferral, streaming granularity, auto-tiered RAM IoDispatcher cache, subsystem threading, and FX/Lumen batching.
+[*][b]Four platform packages (Steam [i]Win64[/i] & Xbox / MS Store [i]WinGDK[/i]):[/b] standard [i]version.dll[/i] proxy (no extra mod loaders needed) and a dedicated zero-export [i]Stalker2PerfFix.asi[/i] plugin ([i]KERNEL32.dll[/i] only) for [b]OptiScaler[/b], [b]OptiScaler forks[/b], or [b]Ultimate ASI Loader[/b] when another mod already occupies [i]version.dll[/i] (e.g. [i]Environment Bullet Ricochets[/i] or a Frame Generation [i]version.dll[/i] proxy).
+[*][b]Version-independent fail-safe signature scanning:[/b] dynamically locates every CVar, struct offset, and hook in memory via byte signatures instead of hardcoded offsets — automatically adapts across game hotfixes (verified on Steam [i]0xB3C6C8B4[/i], Steam v2.1.0 [i]0x2B1AEEBF[/i], and Xbox / MS Store WinGDK [i]0xBCFCD877[/i]). If a future game patch changes an address, only that individual fix disables itself safely without crashing.
+[*][b]Clean sibling coexistence & duplicate-load guard:[/b] never conflicts with [b]OptiScaler[/b] ([i]dxgi.dll[/i]), [b]S2AE[/b] ([i]winmm.dll[/i]), or [b]UE4SS[/b] ([i]dwmapi.dll[/i]), automatically yields if another [i]Engine.ini[/i] or [i].pak[/i] mod overrides a tracked CVar, and safely skips double-initialization if both [i]version.dll[/i] and [i].asi[/i] are accidentally installed.
+[*][b]Live 1-second INI hot-reload:[/b] change settings or toggle [i]Enabled=0[/i] on the fly without restarting the game.
+[*][b]Vendor-agnostic & Linux/Proton compatible:[/b] works on AMD, NVIDIA, and Intel GPUs on Windows, plus Steam Deck / Linux with [i]WINEDLLOVERRIDES[/i].
+[*][b]100% Open Source (MIT):[/b] full C++20 source code, dynamic offline self-test suite, and raw benchmark methodology available on GitHub: [url=https://github.com/Giinkie/Stalker2PerfFix]GitHub Repository[/url]
+[/list]
+
+[line]
+[size=4][b]Verified 30-Minute PresentMon v2 Benchmarks[/b][/size]
+Measured on automated Zone traversal ([i]Run[/i] & [i]Sweep[/i] 30-minute benchmarks, candidate vs 60-minute stock [i]Enabled=0[/i] baseline) at 1920x1080, FSR Quality + FSR Frame Generation ON, Light Shafts ON, Max View/Sim Distance & Max FOV (24-thread CPU + AMD Radeon RX 580X 8 GB):
+
+[b]Baseline — Stock (Enabled=0) vs v1.0.0 (Run, all 4 presets):[/b]
+[list]
+[*][b]Low:[/b] Avg FPS 61.13 -> 62.62 ([b]+2.43%[/b]) | 1% Low [b]+10.29%[/b] | 0.1% Low [b]+6.20%[/b] | Frame jitter |dFT| [b]-14.20%[/b] | Hitches >=33.3ms [b]-26.84%[/b] | [b]0[/b] hitches >=50ms
+[*][b]Medium:[/b] Avg FPS 57.53 -> 59.67 ([b]+3.72%[/b]) | 1% Low [b]+8.94%[/b] | 0.1% Low [b]+5.78%[/b] | Frame jitter |dFT| [b]-15.51%[/b] | GPU Busy [b]-3.60%[/b] | [b]0[/b] hitches >=50ms ([b]-100%[/b])
+[*][b]High:[/b] Avg FPS 51.99 -> 53.27 ([b]+2.45%[/b]) | 1% Low [b]+0.25%[/b] | 0.1% Low [b]+1.77%[/b] | Frame jitter |dFT| [b]-11.01%[/b] | Max FrameTime [b]-16.58%[/b] (59.27 ms) | Hitches >=50ms [b]-26.53%[/b] | [b]0[/b] hitches >=100ms
+[*][b]Ultra (8 GB VRAM):[/b] Avg FPS 39.99 -> 40.94 ([b]+2.39%[/b]) | 1% Low [b]+3.58%[/b] | 0.1% Low [b]+3.97%[/b] | Frame jitter |dFT| [b]-6.74%[/b] | Max FrameTime [b]-15.78%[/b] (93.77 ms) | [b]0[/b] hitches >=100ms ([b]-100%[/b])
+[/list]
+[i]Note: Subsequent release comparisons below track the [b]Medium[/b] preset because it is the primary everyday playable preset on the test GPU (RX 580X 8 GB); every release is still verified across all 4 presets (Low / Medium / High / Ultra) before publishing (full multi-preset ledger in docs/STATUS.md on GitHub).[/i]
+
+[b]v1.0.0 -> v1.1.0 (Medium preset, 30-minute Run & Sweep):[/b]
+[list]
+[*][b]Medium Run (traversal):[/b] Avg FPS 59.67 -> 59.56 (-0.19%, [b]+3.52%[/b] vs Stock) | 1% Low 30.70 -> 32.87 ([b]+7.07%[/b], [b]+16.65%[/b] vs Stock) | 0.1% Low 23.80 -> 23.74 (-0.27%, [b]+5.49%[/b] vs Stock) | P99 FrameTime 32.57 -> 30.42 ms ([b]-6.60%[/b], [b]-14.27%[/b] vs Stock) | Max FrameTime 49.41 -> 48.32 ms ([b]-2.21%[/b], [b]-4.71%[/b] vs Stock) | Hitches >=33.3ms/m 34.3 -> 31.1 ([b]-9.43%[/b], [b]-17.52%[/b] vs Stock) | CPU Busy [b]-0.59%[/b] (-2.11% vs Stock), GPU Busy [b]-3.43%[/b] vs Stock | [b]0[/b] hitches >=50ms & >=100ms
+[*][b]Medium Sweep (360° camera):[/b] Avg FPS 58.94 -> 60.10 ([b]+1.97%[/b], [b]+1.92%[/b] vs Stock) | 1% Low 37.85 -> 39.02 ([b]+3.11%[/b], [b]+2.00%[/b] vs Stock) | 0.1% Low 23.52 -> 25.13 ([b]+6.85%[/b], [b]+3.65%[/b] vs Stock) | Max FrameTime 48.92 -> 47.00 ms ([b]-3.94%[/b]) | Hitches >=33.3ms/m 13.0 -> 6.4 ([b]-50.90%[/b], [b]-15.42%[/b] vs Stock) | CPU Busy [b]-2.77%[/b], GPU Busy [b]-1.89%[/b], DisplayLat [b]-2.82%[/b] | [b]0[/b] hitches >=50ms & >=100ms
+[/list]
+
+[line]
+[size=4][b]Installation[/b][/size]
+Choose [b]either[/b] Option 1 ([i]version.dll[/i]) [b]or[/b] Option 2 ([i]Stalker2PerfFix.asi[/i]) and download the archive matching your platform — do not keep both installed at the same time (if both are present, a built-in guard disables the duplicate copy automatically).
+
+[b]Your game binary folder (<BinDir>):[/b]
+[list]
+[*][b]Steam:[/b] [i]<GameFolder>\Stalker2\Binaries\Win64\[/i] (next to [i]Stalker2-Win64-Shipping.exe[/i])
+[*][b]Xbox / MS Store:[/b] [i]C:\XboxGames\S.T.A.L.K.E.R. 2- Heart of Chornobyl\Content\Stalker2\Binaries\WinGDK\[/i] (next to [i]Stalker2-WinGDK-Shipping.exe[/i])
+[/list]
+
+[b]Updating from any older version:[/b]
+[list=1]
+[*]Close the game completely.
+[*]Overwrite [b]both[/b] the mod binary ([i]version.dll[/i] or [i]Stalker2PerfFix.asi[/i]) [b]and[/b] [i]Stalker2PerfFix.ini[/i] with the files from the new archive so any newly added or promoted optimizations are enabled automatically.
+[*][i](Optional)[/i] If you customized opt-in flags in [i]Stalker2PerfFix.ini[/i], back it up first and re-apply your tweaks afterward. If switching between [i]version.dll[/i] and [i]Stalker2PerfFix.asi[/i], delete the old edition's binary first.
+[/list]
+
+[size=3][b]Option 1 — Main Edition (version.dll)[/b][/size] [i](Recommended if no other mod uses version.dll)[/i]
+[list]
+[*][b]Vortex / MO2:[/b] Install the Steam DLL (or Xbox DLL) archive directly (targets [i]Stalker2\Binaries\Win64\[/i] on Steam or [i]Stalker2\Binaries\WinGDK\[/i] under [i]Content\[/i] on Xbox).
+[*][b]Manual:[/b] Extract [i]version.dll[/i] and [i]Stalker2PerfFix.ini[/i] into [i]<BinDir>\[/i].
+[*][b]Linux / Steam Deck (Proton, Steam):[/b] [code]WINEDLLOVERRIDES="version=n,b" %command%[/code]
+[/list]
+
+[size=3][b]Option 2 — ASI Edition (Stalker2PerfFix.asi)[/b][/size] [i](For conflicts with other version.dll mods, e.g. Environment Bullet Ricochets or a Frame Generation version.dll proxy)[/i]
+[i]Important: Do NOT append "-loadlate" to the filename — startup CVars require early injection. Keep Stalker2PerfFix.ini in the same folder as Stalker2PerfFix.asi (or in <BinDir>\ as a fallback).[/i]
+
+[b]Method A — Via OptiScaler & OptiScaler Forks (e.g. HelixSR / custom builds):[/b]
+[list=1]
+[*][b]Standard OptiScaler:[/b] Place [i]Stalker2PerfFix.asi[/i] and [i]Stalker2PerfFix.ini[/i] in [i]<BinDir>\plugins\[/i] (or install the Steam/Xbox ASI archive via Vortex / MO2).
+[*][b]OptiScaler Forks (when [i][Plugins] Path = auto[/i] points to [i].\OptiScaler\plugins\[/i]):[/b] Place [i]Stalker2PerfFix.asi[/i] and [i]Stalker2PerfFix.ini[/i] in [i]<BinDir>\OptiScaler\plugins\[/i] (or whichever folder [i]Path[/i] is set to in [i]OptiScaler.ini[/i]).
+[*]Open [i]OptiScaler.ini[/i] and under [b][Plugins][/b] set:
+[code][Plugins]
+LoadAsiPlugins = true[/code]
+[/list]
+
+[b]Method B — Via Ultimate ASI Loader (x64) (No OptiScaler needed):[/b]
+[list=1]
+[*]Keep the other mod's [i]version.dll[/i] in [i]<BinDir>\[/i].
+[*]Download [b]Ultimate ASI Loader (x64)[/b] ([i]dinput8-x64.zip[/i] from ThirteenAG's GitHub), extract it into [i]<BinDir>\[/i], and rename it to [b]dsound.dll[/b] (or [b]winhttp.dll[/b] — avoids OptiScaler [i]dxgi.dll[/i], S2AE [i]winmm.dll[/i], and UE4SS [i]dwmapi.dll[/i]).
+[*]Place [i]Stalker2PerfFix.asi[/i] and [i]Stalker2PerfFix.ini[/i] in [i]<BinDir>\plugins\[/i] (or [i]scripts\[/i] / [i]<BinDir>\[/i]).
+[*]Linux / Steam Deck (Proton, Steam): [code]WINEDLLOVERRIDES="version,dsound=n,b" %command%[/code]
+[/list]
+
+[b]How to Verify:[/b]
+Launch the game and open [i]Stalker2PerfFix.log[/i] next to your DLL/ASI (or in [i]<BinDir>\[/i]) — you should see [i]Stalker2PerfFix vX.Y.Z initialized (proxy: version.dll)[/i] or [i](mode: asi)[/i] along with your detected game build and loaded fixes.
+
+[i]Important: Keep ONLY ONE edition (either version.dll OR Stalker2PerfFix.asi), and never add "-loadlate" to the .asi filename.[/i]
+
+[line]
+[size=4][b]Optional Tweaks (Stalker2PerfFix.ini)[/b][/size]
+[list]
+[*][b]CPU-bound / Frame Gen OFF:[/b] Try setting [i]ProjDataCache=1[/i] under [b][CPU][/b] (caches view projection queries at 99.5% hit rate and reduces CPU busy time by ~1.9%). Left [i]0[/i] by default because FSR Frame Generation paces slightly tighter with it off when GPU-bound.
+[*][b]8 GB VRAM on High preset:[/b] You can test [i]AdjustTexturePoolToBudget=1[/i] ([i][VRAM][/i]) + [i]LimitTexturePoolToVram=1[/i] ([i][Engine][/i]). Left [i]0[/i] by default because it can cause texture eviction stalls on Ultra.
+[*][b]Disable hitch CSV logging:[/b] Set [i]HitchLedger=0[/i] under [b][Diagnostics][/b].
+[/list]
+
+[line]
+[size=4][b]Uninstallation[/b][/size]
+[list]
+[*][b]Main (version.dll):[/b] Delete [i]version.dll[/i], [i]Stalker2PerfFix.ini[/i], [i]Stalker2PerfFix.log[/i], and [i]Stalker2PerfFix-hitches.csv[/i] from [i]Stalker2\Binaries\Win64\[/i] (Steam) or [i]Stalker2\Binaries\WinGDK\[/i] (Xbox / MS Store).
+[*][b]ASI Edition:[/b] Delete [i]Stalker2PerfFix.asi[/i], [i]Stalker2PerfFix.ini[/i], [i]Stalker2PerfFix.log[/i], and [i]Stalker2PerfFix-hitches.csv[/i] from your [i]plugins\[/i] (or [i]OptiScaler\plugins\[/i]) folder inside [i]Win64\[/i] or [i]WinGDK\[/i].
+[*]Or temporarily disable everything live (without deleting files) by setting [i]Enabled=0[/i] under [b][General][/b] in [i]Stalker2PerfFix.ini[/i].
+[/list]
+
+[b]Recommended mod authors:[/b]
+
+[url=https://www.nexusmods.com/profile/HunterPunk13]HunterPunk13[/url]
+
+[url=https://www.nexusmods.com/profile/Zivaka]Zivaka[/url]
+
+[b]Mods i use and recommend:[/b]
+
+[url=https://www.nexusmods.com/stalker2heartofchornobyl/mods/1493]S2AE - Achievements Enabler. QoL. Fixes.[/url]
+
+[url=https://www.nexusmods.com/stalker2heartofchornobyl/mods/2085]Dust clouds removal (FPS boost) 2.0 UPDATE[/url]
+
+[url=https://github.com/lonewolf0622/HelixSR]HelixSR[/url]

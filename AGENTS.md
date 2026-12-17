@@ -55,6 +55,7 @@ powershell -ExecutionPolicy Bypass -File tools\Install-PerfFix.ps1
 | `tools/Install-BenchMod.ps1` | Safe deployer/uninstaller for UE4SS `Stalker2Bench` mod |
 | `tools/find_patterns.py` | Byte-pattern & `.rdata` string scanner (`exe+0x...` RVAs) |
 | `tools/scan_ue5_candidates.py` | Fast single-pass UE5 CVar & `.text` LEA xref reconnaissance |
+| `tools/generate_archive_readmes.py` | Generates 12 localized archive READMEs (4 editions × EN/RU/UA) from `docs/publishing/Nexus_Description.txt` (`--check` verifies sync) |
 | `tools/Bench-Auto.ps1` | Automated multi-cycle PresentMon v2 + `W+Shift` runner pairing `F9`/`F10`/`F12` (`-Runs 2` default -> `bench/results/`) |
 | `tools/Bench-Auto_Quick.ps1` | Automated 15m Sweep + 15m Run quick screening runner -> `bench/results/` |
 | `tools/Bench-Measure.ps1` | PresentMon v2 frametime capture wrapper (candidate runs go to `bench/results/`) |
@@ -67,4 +68,5 @@ powershell -ExecutionPolicy Bypass -File tools\Install-PerfFix.ps1
 | `docs/porting.md` | Profiling, RE, pattern porting, and benchmarking workflow |
 | `docs/STATUS.md` | Current project state, full A/B benchmark ledger, rejected candidates, and next steps |
 | `docs/fix-index.md` | Master index of every fix (`INI key`, `Log tag`, source file) |
+| `docs/publishing/` | Standardized release templates, edit rules, & localized archive READMEs (`PUBLISHING_RULES.md`, `Nexus_Description.txt`, `GitHub_Description.md`, `archive_readmes/`) |
 | `docs/research.md` | Verified UE5 binary reconnaissance & stock CVar defaults |

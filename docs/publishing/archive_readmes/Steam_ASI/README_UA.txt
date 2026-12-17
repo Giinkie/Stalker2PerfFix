@@ -1,0 +1,77 @@
+Stalker2PerfFix — Steam (ASI-версія / Stalker2PerfFix.asi)
+==========================================================
+
+КОРОТКИЙ ОПИС
+-------------
+Нативний C++20 мод для підвищення продуктивності, стабілізації фреймтайму та зменшення статтерів у S.T.A.L.K.E.R. 2: Heart of Chornobyl (UE 5.5.4) для Steam (Stalker2-Win64-Shipping.exe).
+Редакція: окремий ASI-плагін без експортів (лише KERNEL32.dll) для OptiScaler, форків OptiScaler або Ultimate ASI Loader, якщо version.dll уже зайнятий іншим модом.
+
+Суворе правило: та сама картинка, той самий геймплей. Жоден із фіксів за замовчуванням не погіршує текстури, тіні, освітлення, LOD, рослинність чи дальність промальовування.
+
+- 69 активних оптимізацій без втрати якості (+ 25 опціональних перемикачів у Stalker2PerfFix.ini): D3D12, GPU culling/pipeline, асинхронні тіки, пріоритети задач, SIMD Chaos AABB, відкладений GC на важких кадрах, гранулярність стрімінгу, авто-кеш IoDispatcher у RAM та батчінг FX/Lumen.
+- Незалежне від версії гри динамічне сканування сигнатур: після оновлень гри будь-який фікс із невідповідною сигнатурою безпечно вимикається без вильотів.
+- Повна сумісність з OptiScaler (dxgi.dll), S2AE (winmm.dll) та UE4SS (dwmapi.dll); захист від подвійного завантаження; автоматичне поступання іншим Engine.ini/.pak модам; гаряче перезавантаження INI щосекунди.
+
+ВСТАНОВЛЕННЯ
+------------
+Використовуйте цю редакцію, якщо version.dll у Win64\ уже зайнятий іншим модом
+(наприклад, Environment Bullet Ricochets або проксі Frame Generation).
+
+ВАЖЛИВО:
+- Не тримайте одночасно version.dll і Stalker2PerfFix.asi цього мода.
+- Не додавайте "-loadlate" до назви файлу — стартові CVar потребують ранньої ін'єкції.
+- Тримайте Stalker2PerfFix.ini поруч із Stalker2PerfFix.asi (або у Win64\ як запасний шлях).
+
+Варіант А — Через OptiScaler і форки OptiScaler (наприклад, HelixSR):
+1. Звичайний OptiScaler: помістіть Stalker2PerfFix.asi та Stalker2PerfFix.ini до:
+     <Тека гри>\Stalker2\Binaries\Win64\plugins\
+   (або встановіть архів напряму через Vortex / MO2).
+2. Форки OptiScaler (де [Plugins] Path = auto веде до .\OptiScaler\plugins\):
+   помістіть обидва файли до:
+     <Тека гри>\Stalker2\Binaries\Win64\OptiScaler\plugins\
+   (або до теки, зазначеної в параметрі Path секції [Plugins] в OptiScaler.ini).
+3. Відкрийте OptiScaler.ini та в секції [Plugins] задайте:
+     LoadAsiPlugins = true
+
+Варіант Б — Через Ultimate ASI Loader (x64) (якщо OptiScaler не використовується):
+1. Залиште чужий version.dll у <Тека гри>\Stalker2\Binaries\Win64\.
+2. Завантажте Ultimate ASI Loader (x64) (dinput8-x64.zip із GitHub ThirteenAG), розпакуйте
+   до Win64\ і перейменуйте на dsound.dll (або winhttp.dll — не конфліктує з OptiScaler
+   dxgi.dll, S2AE winmm.dll та UE4SS dwmapi.dll).
+3. Помістіть Stalker2PerfFix.asi та Stalker2PerfFix.ini до Win64\plugins\ (або scripts\ / Win64\).
+4. Linux / Steam Deck (Proton): додайте в параметри запуску Steam:
+     WINEDLLOVERRIDES="version,dsound=n,b" %command%
+
+Перевірка роботи:
+Запустіть гру та відкрийте Stalker2PerfFix.log поруч із Stalker2PerfFix.asi (або у Win64\).
+На початку логу має бути: [core] Stalker2PerfFix vX.Y.Z initialized (mode: asi)
+
+ОНОВЛЕННЯ З БУДЬ-ЯКОЇ СТАРОЇ ВЕРСІЇ
+----------------------------------
+1. Повністю закрийте гру.
+2. Замініть ОБИДВА файли (Stalker2PerfFix.asi і Stalker2PerfFix.ini) файлами з нового
+   архіву, щоб нові або активовані за замовчуванням оптимізації увімкнулися одразу.
+3. (Опціонально) Якщо ви змінювали opt-in параметри в Stalker2PerfFix.ini, спершу
+   зробіть резервну копію та перенесіть свої правки після заміни. У разі переходу з
+   version.dll спершу видаліть файл попередньої редакції.
+
+ОПЦІОНАЛЬНІ ТВІКИ (Stalker2PerfFix.ini)
+---------------------------------------
+Усі налаштування підхоплюються на льоту щосекунди без перезапуску гри:
+- Якщо навантаження впирається в CPU або Frame Generation ВИМКНЕНО: спробуйте задати ProjDataCache=1 у секції [CPU] (кешує запити проєкції виду з влучанням 99.5% і знижує навантаження CPU Busy приблизно на ~1.9%). За замовчуванням залишено 0, оскільки з FSR Frame Generation при упорі в GPU фреймпейсинг трохи рівніший без кешу.
+- Для відеокарт із 8 ГБ VRAM на пресеті High: можна протестувати AdjustTexturePoolToBudget=1 ([VRAM]) + LimitTexturePoolToVram=1 ([Engine]). За замовчуванням залишено 0, оскільки на пресеті Ultra це може спричиняти статтери вивантаження текстур.
+- Вимкнути CSV-логування статтерів: задайте HitchLedger=0 у секції [Diagnostics].
+
+ВИДАЛЕННЯ
+---------
+- Видаліть Stalker2PerfFix.asi, Stalker2PerfFix.ini, Stalker2PerfFix.log і
+  Stalker2PerfFix-hitches.csv із теки Win64\plugins\ (або Win64\OptiScaler\plugins\), або з Stalker2\Binaries\Win64\.
+- Якщо Ultimate ASI Loader (dsound.dll / winhttp.dll) встановлювався лише для цього
+  мода, його також можна видалити з Stalker2\Binaries\Win64\.
+- Або тимчасово вимкніть усі фікси на льоту без видалення файлів, задавши
+  Enabled=0 у секції [General] файлу Stalker2PerfFix.ini.
+
+ПОСИЛАННЯ
+---------
+Nexus Mods: https://www.nexusmods.com/stalker2heartofchornobyl/mods/3471
+GitHub:     https://github.com/Giinkie/Stalker2PerfFix

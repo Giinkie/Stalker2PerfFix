@@ -1,0 +1,56 @@
+Stalker2PerfFix — Xbox / MS Store (версія version.dll)
+======================================================
+
+КОРОТКИЙ ОПИС
+-------------
+Нативний C++20 мод для підвищення продуктивності, стабілізації фреймтайму та зменшення статтерів у S.T.A.L.K.E.R. 2: Heart of Chornobyl (UE 5.5.4) для Xbox App / Microsoft Store (Stalker2-WinGDK-Shipping.exe).
+Редакція: основна версія-проксі version.dll (перенаправляє всі 17 експортів на System32\version.dll; сторонні завантажувачі не потрібні).
+
+Суворе правило: та сама картинка, той самий геймплей. Жоден із фіксів за замовчуванням не погіршує текстури, тіні, освітлення, LOD, рослинність чи дальність промальовування.
+
+- 69 активних оптимізацій без втрати якості (+ 25 опціональних перемикачів у Stalker2PerfFix.ini): D3D12, GPU culling/pipeline, асинхронні тіки, пріоритети задач, SIMD Chaos AABB, відкладений GC на важких кадрах, гранулярність стрімінгу, авто-кеш IoDispatcher у RAM та батчінг FX/Lumen.
+- Незалежне від версії гри динамічне сканування сигнатур: після оновлень гри будь-який фікс із невідповідною сигнатурою безпечно вимикається без вильотів.
+- Повна сумісність з OptiScaler (dxgi.dll), S2AE (winmm.dll) та UE4SS (dwmapi.dll); захист від подвійного завантаження; автоматичне поступання іншим Engine.ini/.pak модам; гаряче перезавантаження INI щосекунди.
+
+ВСТАНОВЛЕННЯ
+------------
+1. Вручну: розпакуйте version.dll і Stalker2PerfFix.ini до теки:
+     C:\XboxGames\S.T.A.L.K.E.R. 2- Heart of Chornobyl\Content\Stalker2\Binaries\WinGDK\
+   (поруч із Stalker2-WinGDK-Shipping.exe) або розпакуйте теку Stalker2\ до теки Content\.
+2. Vortex / MO2: встановіть архів із коренем мода в ...\Content\
+   (корінь архіву — Stalker2\Binaries\WinGDK\).
+3. Перевірка конфліктів: якщо version.dll у WinGDK\ уже зайнятий іншим модом (наприклад,
+   проксі Frame Generation або Environment Bullet Ricochets), не перезаписуйте його —
+   скористайтеся архівом Xbox ASI. Не тримайте одночасно version.dll і Stalker2PerfFix.asi.
+
+Перевірка роботи:
+Запустіть гру та відкрийте ...\Content\Stalker2\Binaries\WinGDK\Stalker2PerfFix.log.
+На початку логу має бути: [core] Stalker2PerfFix vX.Y.Z initialized (proxy: version.dll)
+
+ОНОВЛЕННЯ З БУДЬ-ЯКОЇ СТАРОЇ ВЕРСІЇ
+----------------------------------
+1. Повністю закрийте гру.
+2. Замініть ОБИДВА файли (version.dll і Stalker2PerfFix.ini) файлами з нового
+   архіву, щоб нові або активовані за замовчуванням оптимізації увімкнулися одразу.
+3. (Опціонально) Якщо ви змінювали opt-in параметри в Stalker2PerfFix.ini, спершу
+   зробіть резервну копію та перенесіть свої правки після заміни. У разі переходу з
+   Stalker2PerfFix.asi спершу видаліть файл попередньої редакції.
+
+ОПЦІОНАЛЬНІ ТВІКИ (Stalker2PerfFix.ini)
+---------------------------------------
+Усі налаштування підхоплюються на льоту щосекунди без перезапуску гри:
+- Якщо навантаження впирається в CPU або Frame Generation ВИМКНЕНО: спробуйте задати ProjDataCache=1 у секції [CPU] (кешує запити проєкції виду з влучанням 99.5% і знижує навантаження CPU Busy приблизно на ~1.9%). За замовчуванням залишено 0, оскільки з FSR Frame Generation при упорі в GPU фреймпейсинг трохи рівніший без кешу.
+- Для відеокарт із 8 ГБ VRAM на пресеті High: можна протестувати AdjustTexturePoolToBudget=1 ([VRAM]) + LimitTexturePoolToVram=1 ([Engine]). За замовчуванням залишено 0, оскільки на пресеті Ultra це може спричиняти статтери вивантаження текстур.
+- Вимкнути CSV-логування статтерів: задайте HitchLedger=0 у секції [Diagnostics].
+
+ВИДАЛЕННЯ
+---------
+- Видаліть version.dll, Stalker2PerfFix.ini, Stalker2PerfFix.log і
+  Stalker2PerfFix-hitches.csv із теки ...\Content\Stalker2\Binaries\WinGDK\.
+- Або тимчасово вимкніть усі фікси на льоту без видалення файлів, задавши
+  Enabled=0 у секції [General] файлу Stalker2PerfFix.ini.
+
+ПОСИЛАННЯ
+---------
+Nexus Mods: https://www.nexusmods.com/stalker2heartofchornobyl/mods/3471
+GitHub:     https://github.com/Giinkie/Stalker2PerfFix
