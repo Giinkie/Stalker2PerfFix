@@ -101,6 +101,8 @@ bool ParseModule(GameModule& out, HMODULE module)
 
 bool NoteGameBuild(const GameModule& game)
 {
+    constexpr uint32_t kKnownSteam215Timestamp = 0x8BC4E2C8u;
+    constexpr uint32_t kKnownSteam215SizeOfImage = 0x0B93C000u;
     constexpr uint32_t kKnownSteamLatestTimestamp = 0xB3C6C8B4u;
     constexpr uint32_t kKnownSteamLatestSizeOfImage = 0x0B95C000u;
     constexpr uint32_t kKnownSteamPrevTimestamp = 0x2B1AEEBFu;
@@ -109,6 +111,7 @@ bool NoteGameBuild(const GameModule& game)
     constexpr uint32_t kKnownWinGdkSizeOfImage = 0x0AD8C000u;
 
     const bool knownSteam =
+        (game.timeDateStamp == kKnownSteam215Timestamp && game.sizeOfImage == kKnownSteam215SizeOfImage) ||
         (game.timeDateStamp == kKnownSteamLatestTimestamp && game.sizeOfImage == kKnownSteamLatestSizeOfImage) ||
         (game.timeDateStamp == kKnownSteamPrevTimestamp && game.sizeOfImage == kKnownSteamPrevSizeOfImage);
     const bool knownWinGdk =

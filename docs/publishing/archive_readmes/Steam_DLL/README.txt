@@ -9,7 +9,7 @@ Edition: standard version.dll proxy (forwards all 17 exports to System32\version
 
 Strict rule: Same image, same gameplay. None of the default fixes downgrade textures, shadows, lighting, LODs, foliage, or draw distance.
 
-- 69 active zero-loss optimizations (+ 25 optional opt-in switches in Stalker2PerfFix.ini) across D3D12, GPU culling/pipeline, async ticks, task priorities, SIMD Chaos AABB, busy-frame GC deferral, streaming granularity, auto-tiered RAM IoDispatcher cache, subsystem threading, and FX/Lumen batching.
+- 71 active zero-loss optimizations (+ 32 optional opt-in switches in Stalker2PerfFix.ini) across D3D12, GPU culling/pipeline, async ticks, task priorities, SIMD Chaos AABB, busy-frame GC deferral, streaming granularity, auto-tiered RAM IoDispatcher cache, subsystem threading, and FX/Lumen batching.
 - Version-independent fail-safe signature scanning: locates every CVar, offset, and hook dynamically and safely disables any mismatched fix across game updates.
 - Clean coexistence with OptiScaler (dxgi.dll), S2AE (winmm.dll), and UE4SS (dwmapi.dll); built-in duplicate-load guard; automatic yield if Engine.ini/.pak overrides a CVar; live 1-second INI hot-reload.
 
@@ -43,9 +43,12 @@ UPDATING FROM ANY OLDER VERSION
 OPTIONAL TWEAKS (Stalker2PerfFix.ini)
 -------------------------------------
 Every setting reloads live every second without restarting the game:
-- CPU-bound / Frame Gen OFF: Try setting ProjDataCache=1 under [CPU] (caches view projection queries at 99.5% hit rate and reduces CPU busy time by ~1.9%). Left 0 by default because FSR Frame Generation paces slightly tighter with it off when GPU-bound.
-- 8 GB VRAM on High preset: You can test AdjustTexturePoolToBudget=1 ([VRAM]) + LimitTexturePoolToVram=1 ([Engine]). Left 0 by default because it can cause texture eviction stalls on Ultra.
-- Disable hitch CSV logging: Set HitchLedger=0 under [Diagnostics].
+- GPU-vendor auto-tuned tweaks ([Optional] at top of INI): GameThreadSyncType=-1, SkinCacheParallelDispatch=-1, WpAsyncStreamingUpdate=-1, PostProcessingPreferCompute=-1 (auto-enabled on AMD, auto-disabled on NVIDIA / Intel / other via safe DXGI detection; set 0 or 1 to force, or 2 for SwapChain flip on GameThreadSyncType).
+- CPU-bound / Frame Gen OFF: Set ProjDataCache=1 under [Optional] (legacy [CPU] also supported; caches view projection queries at 99.5% hit rate and reduces CPU busy time by ~1.9%). Left 0 by default because FSR Frame Generation paces slightly tighter with it off when GPU-bound.
+- 8 GB VRAM on High preset: Test AdjustTexturePoolToBudget=1 + LimitTexturePoolToVram=1 under [Optional] (legacy [VRAM] / [Engine] also supported). Left 0 by default because it can cause texture eviction stalls on Ultra.
+- 12+ GB VRAM GPUs only: Try TransientHeapKeepMB=128 (or -1 auto for 256 MB on >=10 GB VRAM) under [Optional] to keep freed RHI transient heaps past 16-frame GC latency with a DXGI VRAM-budget hysteresis guard; leave 0 on 6–8 GB GPUs.
+- NVIDIA RTX DLSS ghosting (rain / dark areas / water): Try DlssAutoExposure=1 under [Optional] (0=stock untouched, 1=force DLSS internal auto-exposure, 2=force engine exposure 0). Left 0 by default.
+- Disable hitch CSV logging: Set HitchLedger=0 under [Optional] (legacy [Diagnostics] also supported).
 
 UNINSTALLATION
 --------------

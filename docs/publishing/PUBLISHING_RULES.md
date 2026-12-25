@@ -65,9 +65,9 @@
 ### Nexus Mods (`https://www.nexusmods.com/stalker2heartofchornobyl/mods/3471`)
 - **Mod Title:** `Stalker2PerfFix - Zero-Loss Engine Performance and Stutter Fix`
 - **About this mod (короткое описание в шапке):**
-  > На живой странице Nexus до обновления `v1.1.0` здесь ещё указано `64`. Готовая актуальная строка для замены (`69`):
+  > Актуальная строка для релиза `v1.2.0` (`71` = 67 универсальных + 4 с автонастройкой по GPU):
   ```text
-  Open-source native version.dll/ASI mod unlocking 69 verified zero-visual-loss UE 5.5.4 / D3D12 CPU, GPU, streaming, and GC optimizations. Improves FPS, 1% lows, and frame-time stability without downgrading graphics.
+  Open-source native version.dll/ASI mod unlocking 71 verified zero-visual-loss UE 5.5.4 / D3D12 CPU, GPU, streaming, and GC optimizations. Improves FPS, 1% lows, and frame-time stability without downgrading graphics.
   ```
 - **Permissions and credits -> Author's instructions:**
   `Source code is open-source under the MIT License on GitHub; please link back to this page if sharing forks or modified builds.`

@@ -46,6 +46,21 @@ int ParseInt(const std::string& v, int fallback)
     return static_cast<int>(val);
 }
 
+int ParseTriState(const std::string& v, int fallback)
+{
+    const std::string low = ToLower(Trim(v));
+    if (low == "auto" || low == "-1") return -1;
+    if (low == "1" || low == "true" || low == "yes" || low == "on") return 1;
+    if (low == "0" || low == "false" || low == "no" || low == "off") return 0;
+    return fallback;
+}
+
+int ParseVendorInt(const std::string& v, int minVal, int maxVal, int fallback)
+{
+    if (ToLower(Trim(v)) == "auto") return -1;
+    return std::clamp(ParseInt(v, fallback), minVal, maxVal);
+}
+
 bool ReadFileBytes(const std::wstring& path, std::string& out)
 {
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -79,7 +94,7 @@ bool ParsePipelineKey(const std::string& key, const std::string& val, Config& ou
     if (key == "lumensorttracetiles") {
         out.lumenSortTraceTiles = ParseBool(val, out.lumenSortTraceTiles);
     } else if (key == "skincacheparalleldispatch") {
-        out.skinCacheParallelDispatch = ParseBool(val, out.skinCacheParallelDispatch);
+        out.skinCacheParallelDispatch = ParseTriState(val, out.skinCacheParallelDispatch);
     } else if (key == "distancefieldmergeupdatebounds") {
         out.distanceFieldMergeUpdateBounds = ParseBool(val, out.distanceFieldMergeUpdateBounds);
     } else if (key == "sortgeneratednaniteinstances") {
@@ -97,9 +112,11 @@ bool ParsePipelineKey(const std::string& key, const std::string& val, Config& ou
     } else if (key == "hairvisibilitytilecompaction") {
         out.hairVisibilityTileCompaction = ParseBool(val, out.hairVisibilityTileCompaction);
     } else if (key == "gamethreadsynctype") {
-        out.gameThreadSyncType = std::clamp(ParseInt(val, out.gameThreadSyncType), 0, 2);
+        out.gameThreadSyncType = ParseVendorInt(val, -1, 2, out.gameThreadSyncType);
     } else if (key == "fidelityfxfiasyncworkloads") {
         out.fidelityFxFiAsyncWorkloads = ParseBool(val, out.fidelityFxFiAsyncWorkloads);
+    } else if (key == "dlssautoexposure") {
+        out.dlssAutoExposure = std::clamp(ParseInt(val, out.dlssAutoExposure), 0, 2);
     } else {
         return false;
     }
@@ -120,6 +137,8 @@ bool ParseMemoryKey(const std::string& key, const std::string& val, Config& out)
         out.d3d12UpdateTex3DCompute = ParseBool(val, out.d3d12UpdateTex3DCompute);
     } else if (key == "slateglobalinvalidation") {
         out.slateGlobalInvalidation = ParseBool(val, out.slateGlobalInvalidation);
+    } else if (key == "transientheapkeepmb") {
+        out.transientHeapKeepMB = ParseVendorInt(val, -1, 1024, out.transientHeapKeepMB);
     } else {
         return false;
     }
@@ -197,7 +216,7 @@ bool ParseBatchStreamKey(const std::string& key, const std::string& val, Config&
     } else if (key == "lumenscenemeshcardspertask") {
         out.lumenSceneMeshCardsPerTask = std::clamp(ParseInt(val, out.lumenSceneMeshCardsPerTask), 0, 1024);
     } else if (key == "postprocessingprefercompute") {
-        out.postProcessingPreferCompute = ParseBool(val, out.postProcessingPreferCompute);
+        out.postProcessingPreferCompute = ParseTriState(val, out.postProcessingPreferCompute);
     } else if (key == "streamingamortizecputogpucopy") {
         out.streamingAmortizeCpuToGpuCopy = ParseBool(val, out.streamingAmortizeCpuToGpuCopy);
     } else if (key == "shaderlibraryasynciodontcache") {
@@ -230,6 +249,78 @@ bool ParseV110Key(const std::string& key, const std::string& val, Config& out)
         return false;
     }
     return true;
+}
+
+bool ParseV120Key(const std::string& key, const std::string& val, Config& out)
+{
+    if (key == "iodispatchertaskpriority") {
+        out.ioDispatcherTaskPriority = ParseBool(val, out.ioDispatcherTaskPriority);
+    } else if (key == "asynciocpuworkpriority") {
+        out.asyncIoCpuWorkPriority = ParseBool(val, out.asyncIoCpuWorkPriority);
+    } else if (key == "chaosdefernarrowphase") {
+        out.chaosDeferNarrowPhase = ParseBool(val, out.chaosDeferNarrowPhase);
+    } else if (key == "nanitebinningtechnique") {
+        out.naniteBinningTechnique = ParseBool(val, out.naniteBinningTechnique);
+    } else if (key == "forceparallelanimupdate") {
+        out.forceParallelAnimUpdate = ParseBool(val, out.forceParallelAnimUpdate);
+    } else if (key == "rhimindrawsperparallelcmdlist") {
+        out.rhiMinDrawsPerParallelCmdList = std::clamp(ParseInt(val, out.rhiMinDrawsPerParallelCmdList), 0, 256);
+    } else if (key == "d3d12zerobuffersizemb") {
+        out.d3d12ZeroBufferSizeMB = std::clamp(ParseInt(val, out.d3d12ZeroBufferSizeMB), 0, 64);
+    } else if (key == "dlssautoexposure") {
+        out.dlssAutoExposure = std::clamp(ParseInt(val, out.dlssAutoExposure), 0, 2);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+void ParseOptionalKey(const std::string& key, const std::string& val, Config& out)
+{
+    if (key == "gamethreadsynctype") {
+        out.gameThreadSyncType = ParseVendorInt(val, -1, 2, out.gameThreadSyncType);
+    } else if (key == "skincacheparalleldispatch") {
+        out.skinCacheParallelDispatch = ParseTriState(val, out.skinCacheParallelDispatch);
+    } else if (key == "wpasyncstreamingupdate") {
+        out.wpAsyncStreamingUpdate = ParseTriState(val, out.wpAsyncStreamingUpdate);
+    } else if (key == "postprocessingprefercompute") {
+        out.postProcessingPreferCompute = ParseTriState(val, out.postProcessingPreferCompute);
+    } else if (key == "projdatacache") {
+        out.projDataCache = ParseBool(val, out.projDataCache);
+    } else if (key == "adjusttexturepooltobudget") {
+        out.adjustTexturePoolToBudget = ParseBool(val, out.adjustTexturePoolToBudget);
+    } else if (key == "limittexturepooltovram") {
+        out.limitTexturePoolToVram = ParseBool(val, out.limitTexturePoolToVram);
+    } else if (key == "transientheapkeepmb") {
+        out.transientHeapKeepMB = ParseVendorInt(val, -1, 1024, out.transientHeapKeepMB);
+    } else if (key == "dlssautoexposure") {
+        out.dlssAutoExposure = std::clamp(ParseInt(val, out.dlssAutoExposure), 0, 2);
+    } else if (key == "hitchledger") {
+        out.hitchLedger = ParseBool(val, out.hitchLedger);
+    } else if (key == "hitchledgerms") {
+        out.hitchLedgerMs = std::clamp(ParseInt(val, out.hitchLedgerMs), 10, 2000);
+    } else if (key == "concurrenttickqueue") {
+        out.concurrentTickQueue = ParseBool(val, out.concurrentTickQueue);
+    } else if (key == "taskstealfastempty") {
+        out.taskStealFastEmpty = ParseBool(val, out.taskStealFastEmpty);
+    } else if (key == "workerspiniterations") {
+        out.workerSpinIterations = std::clamp(ParseInt(val, out.workerSpinIterations), 0, 53);
+    } else if (key == "gpuasynccompute") {
+        out.gpuAsyncCompute = ParseBool(val, out.gpuAsyncCompute);
+    } else if (key == "hzbocclusion") {
+        out.hzbOcclusion = ParseBool(val, out.hzbOcclusion);
+    } else if (key == "adaptiveaddtoworld") {
+        out.adaptiveAddToWorld = ParseBool(val, out.adaptiveAddToWorld);
+    } else if (key == "keepusedpsosincache" || key == "keepusedpsos") {
+        out.keepUsedPsos = ParseBool(val, out.keepUsedPsos);
+    } else if (key == "keepprecachedpsosincache" || key == "keepprecachedpsos") {
+        out.keepPrecachedPsos = ParseBool(val, out.keepPrecachedPsos);
+    } else if (!ParsePipelineKey(key, val, out) &&
+               !ParseMemoryKey(key, val, out) &&
+               !ParseBatchStreamKey(key, val, out) &&
+               !ParseSubsystemsKey(key, val, out)) {
+        ParseV120Key(key, val, out);
+    }
 }
 
 }  // namespace
@@ -290,6 +381,8 @@ bool LoadConfig(const std::wstring& path, Config& out)
             if (key == "enabled") out.enabled = ParseBool(val, out.enabled);
             else if (key == "loglevel") out.logLevel = std::clamp(ParseInt(val, out.logLevel), 0, 2);
             else if (key == "gpusceneparallelupload") out.gpuSceneParallelUpload = ParseBool(val, out.gpuSceneParallelUpload);
+        } else if (section == "optional" || section == "optionaltweaks") {
+            ParseOptionalKey(key, val, out);
         } else if (section == "render" || section == "fixes") {
             if (key == "gpusceneparallelupload") {
                 out.gpuSceneParallelUpload = ParseBool(val, out.gpuSceneParallelUpload);
@@ -331,6 +424,8 @@ bool LoadConfig(const std::wstring& path, Config& out)
                 out.parallelVtFeedback = ParseBool(val, out.parallelVtFeedback);
             } else if (key == "adjusttexturepooltobudget") {
                 out.adjustTexturePoolToBudget = ParseBool(val, out.adjustTexturePoolToBudget);
+            } else if (key == "transientheapkeepmb") {
+                out.transientHeapKeepMB = ParseVendorInt(val, -1, 1024, out.transientHeapKeepMB);
             } else {
                 ParsePipelineKey(key, val, out);
             }
@@ -367,6 +462,8 @@ bool LoadConfig(const std::wstring& path, Config& out)
                 out.parallelVtFeedback = ParseBool(val, out.parallelVtFeedback);
             } else if (key == "adjusttexturepooltobudget") {
                 out.adjustTexturePoolToBudget = ParseBool(val, out.adjustTexturePoolToBudget);
+            } else if (key == "transientheapkeepmb") {
+                out.transientHeapKeepMB = ParseVendorInt(val, -1, 1024, out.transientHeapKeepMB);
             } else {
                 ParsePipelineKey(key, val, out);
             }
@@ -387,6 +484,8 @@ bool LoadConfig(const std::wstring& path, Config& out)
                 out.parallelVtFeedback = ParseBool(val, out.parallelVtFeedback);
             } else if (key == "adjusttexturepooltobudget") {
                 out.adjustTexturePoolToBudget = ParseBool(val, out.adjustTexturePoolToBudget);
+            } else if (key == "transientheapkeepmb") {
+                out.transientHeapKeepMB = ParseVendorInt(val, -1, 1024, out.transientHeapKeepMB);
             }
         } else if (section == "pipeline") {
             ParsePipelineKey(key, val, out);
@@ -414,13 +513,13 @@ bool LoadConfig(const std::wstring& path, Config& out)
             } else if (key == "adaptiveaddtoworld") {
                 out.adaptiveAddToWorld = ParseBool(val, out.adaptiveAddToWorld);
             } else if (key == "wpasyncstreamingupdate") {
-                out.wpAsyncStreamingUpdate = ParseBool(val, out.wpAsyncStreamingUpdate);
+                out.wpAsyncStreamingUpdate = ParseTriState(val, out.wpAsyncStreamingUpdate);
             } else if (key == "limittexturepooltovram") {
                 out.limitTexturePoolToVram = ParseBool(val, out.limitTexturePoolToVram);
             } else {
                 if (!ParseMemoryKey(key, val, out) && !ParseSubsystemsKey(key, val, out) &&
-                    !ParseBatchStreamKey(key, val, out)) {
-                    ParseV110Key(key, val, out);
+                    !ParseBatchStreamKey(key, val, out) && !ParseV110Key(key, val, out)) {
+                    ParseV120Key(key, val, out);
                 }
             }
         } else if (section == "streaming") {
@@ -439,6 +538,8 @@ bool LoadConfig(const std::wstring& path, Config& out)
             ParseBatchStreamKey(key, val, out);
         } else if (section == "v110") {
             ParseV110Key(key, val, out);
+        } else if (section == "v120") {
+            ParseV120Key(key, val, out);
         } else if (section == "gc") {
             if (key == "gcdefermaxseconds") {
                 out.gcDeferMaxSeconds = std::clamp(ParseInt(val, out.gcDeferMaxSeconds), 0, 60);

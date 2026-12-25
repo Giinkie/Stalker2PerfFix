@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#define S2PF_VERSION "1.1.0"
+#define S2PF_VERSION "1.2.0"
 #define S2PF_RELEASE_SUFFIX ""
 
 namespace s2pf {
@@ -68,8 +68,9 @@ struct Config {
     bool parallelStreamingAssets = true;
     bool parallelVtFeedback = true;
     bool adjustTexturePoolToBudget = false;
+    int transientHeapKeepMB = 0;
     bool lumenSortTraceTiles = false;
-    bool skinCacheParallelDispatch = true;
+    int skinCacheParallelDispatch = -1;
     bool distanceFieldMergeUpdateBounds = true;
     bool sortGeneratedNaniteInstances = false;
     bool naniteTileVisBufferClear = false;
@@ -78,8 +79,9 @@ struct Config {
     bool cloudExecutionFlowEarlyOut = true;
     bool hairComputeRasterCulling = true;
     bool hairVisibilityTileCompaction = true;
-    int gameThreadSyncType = 1;
+    int gameThreadSyncType = -1;
     bool fidelityFxFiAsyncWorkloads = false;
+    int dlssAutoExposure = 0;
     int streamRegisterGranularity = 2;
     int streamAddPrimitiveGranularity = 30;
     bool asyncTickDispatch = true;
@@ -92,7 +94,7 @@ struct Config {
     int d3d12MaxCommandsPerList = 20000;
     bool d3d12OuterOcclusionQuery = true;
     bool adaptiveAddToWorld = false;
-    bool wpAsyncStreamingUpdate = true;
+    int wpAsyncStreamingUpdate = -1;
     bool limitTexturePoolToVram = false;
     int ioDispatcherCacheSizeMB = -1;
     int ioDispatcherBufferMemoryMB = -1;
@@ -130,7 +132,7 @@ struct Config {
     int frustumCullPrimitivesPerTask = 2048;
     int lumenScenePrimitivesPerTask = 256;
     int lumenSceneMeshCardsPerTask = 256;
-    bool postProcessingPreferCompute = true;
+    int postProcessingPreferCompute = -1;
     bool streamingAmortizeCpuToGpuCopy = true;
     bool shaderLibraryAsyncIoDontCache = true;
     bool pakCacheNewTrim = true;
@@ -142,6 +144,14 @@ struct Config {
     bool chaosOptimizedAabb = true;
     bool halfResDepthFastClear = true;
     bool wpAsyncStreamingPriority = true;
+    // v1.2.0 verified active winners (ioDispatcherTaskPriority, naniteBinningTechnique) + rejected opt-in keys (0)
+    bool ioDispatcherTaskPriority = true;
+    bool asyncIoCpuWorkPriority = false;
+    bool chaosDeferNarrowPhase = false;
+    bool naniteBinningTechnique = true;
+    bool forceParallelAnimUpdate = false;
+    int rhiMinDrawsPerParallelCmdList = 0;
+    int d3d12ZeroBufferSizeMB = 0;
     int gcDeferMaxSeconds = 15;
     bool hitchLedger = true;
     int hitchLedgerMs = 100;
@@ -190,12 +200,31 @@ void* AllocNearCode(const GameModule& game, size_t size);
 
 unsigned UsableLogicalProcessors();
 void DescribeThread(HANDLE thread, const wchar_t* name);
+void LogHostInfo();
+
+// Shared Loader-Lock-safe & OptiScaler-safe DXGI GPU vendor/VRAM helper (zero static dxgi.lib import).
+enum class GpuVendor { Unknown, Amd, Nvidia, Intel, Other };
+
+struct GpuAdapterInfo {
+    bool detected = false;
+    GpuVendor vendor = GpuVendor::Unknown;
+    uint32_t vendorId = 0;
+    uint64_t dedicatedVramBytes = 0;
+    char description[128] = {};
+};
+
+bool PollGpuAdapterInfo();
+const GpuAdapterInfo& ActiveGpuInfo();
+bool QueryLocalVramBudget(uint64_t& outUsageBytes, uint64_t& outBudgetBytes);
+void ShutdownGpuInfo(bool processTerminating = false);
+bool ResolveVendorAutoBool(int configured, const GpuAdapterInfo& info);
+int ResolveVendorAutoInt(int configured, int amdDefault, const GpuAdapterInfo& info);
 
 // Fix lifecycle (shared between main.cpp and selftest.cpp).
 void InstallAllFixes(const GameModule& game, const Config& cfg);
 void TickAllFixes(const Config& cfg);
 void OnConfigReloaded(const Config& cfg);
-void ShutdownAllFixes();
+void ShutdownAllFixes(bool processTerminating = false);
 
 // Render fixes.
 bool FindGpuSceneParallelUpload();
@@ -271,6 +300,10 @@ void ApplyBatchStreamingTweaks(const Config& cfg, bool active);
 bool FindV110Tweaks();
 void ApplyV110Tweaks(const Config& cfg, bool active);
 
+// v1.2.0 screening candidates.
+bool FindV120Tweaks();
+void ApplyV120Tweaks(const Config& cfg, bool active);
+
 // GC fixes.
 bool InstallGcPassAfterBusy();
 void TickGcPassAfterBusy(const Config& cfg);
@@ -280,6 +313,15 @@ void ShutdownGcPassAfterBusy();
 bool InstallHitchLedger();
 void TickHitchLedger(const Config& cfg);
 void ShutdownHitchLedger();
+
+// Transient heap cache retention (DXGI VRAM-budget guarded, lazy install).
+bool InstallTransientHeapKeep();
+void TickTransientHeapKeep(const Config& cfg);
+void ShutdownTransientHeapKeep(bool processTerminating = false);
+
+// DLSS tweaks (opt-in lazy scan).
+bool FindDlssTweaks();
+void ApplyDlssTweaks(int mode);
 
 #ifdef S2PF_SELFTEST
 void GpuSceneParallelUploadResetForTest(int32_t* volatile* slot);
@@ -325,6 +367,11 @@ void V110TweaksSeedTaskPrioForTest();
 bool V110TweaksVerifyDynamicForTest(const GameModule& game);
 bool V110TweaksVerifyRestoredForTest();
 bool V110TweaksUnitTest();
+size_t V120TweaksFoundCountForTest();
+void V120TweaksSeedTaskPrioForTest();
+bool V120TweaksVerifyDynamicForTest(const GameModule& game);
+bool V120TweaksVerifyRestoredForTest();
+bool V120TweaksUnitTest();
 void ParallelTickResetForTest(
     int32_t* volatile* dispatchSlot, int32_t* volatile* cleanupSlot, int32_t* volatile* concurrentSlot);
 void ParallelTickSlotsForTest(
@@ -344,6 +391,17 @@ uint8_t* TaskStealFastCallSiteForTest();
 bool TaskStealFastVerifyDynamicForTest(const GameModule& game);
 bool TaskStealFastUnitTest();
 uint8_t* WorkerSpinSiteForTest();
+bool HostInfoUnitTest();
+bool GpuInfoUnitTest();
+void GpuInfoSetForTest(const GpuAdapterInfo& info);
+void GpuInfoResetForTest();
+bool TransientHeapKeepVerifyDynamicForTest(const GameModule& game);
+bool TransientHeapKeepVerifyRestoredForTest();
+bool TransientHeapKeepUnitTest();
+bool DlssTweaksFoundForTest();
+bool DlssTweaksVerifyDynamicForTest(const GameModule& game);
+bool DlssTweaksVerifyRestoredForTest();
+bool DlssTweaksUnitTest();
 #endif
 
 }  // namespace s2pf

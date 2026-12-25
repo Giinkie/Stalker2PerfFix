@@ -114,6 +114,7 @@ void InitForGame(HMODULE selfModule)
     g_iniPath = workDir + L"\\Stalker2PerfFix.ini";
     OpenLog(workDir + L"\\Stalker2PerfFix.log");
     Log("[core] Stalker2PerfFix v%s%s initialized (mode: asi)", S2PF_VERSION, S2PF_RELEASE_SUFFIX);
+    LogHostInfo();
     if (usedExeFallback) {
         Log("[core] using Stalker2PerfFix.ini from game binary directory");
     }
@@ -121,6 +122,7 @@ void InitForGame(HMODULE selfModule)
     g_iniPath = selfDir + L"\\Stalker2PerfFix.ini";
     OpenLog(selfDir + L"\\Stalker2PerfFix.log");
     Log("[core] Stalker2PerfFix v%s%s initialized (proxy: version.dll)", S2PF_VERSION, S2PF_RELEASE_SUFFIX);
+    LogHostInfo();
 #endif
 
     GameModule mod{};
@@ -169,7 +171,7 @@ void ShutdownForGame(bool processTerminating)
         g_stopEvent = nullptr;
     }
 
-    ShutdownAllFixes();
+    ShutdownAllFixes(processTerminating);
     CloseLog();
 
     if (g_instanceEvent) {

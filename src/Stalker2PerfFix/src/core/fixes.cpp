@@ -37,6 +37,7 @@ int CountSubsysEnabled(const Config& cfg)
 
 bool AnyBatchStreamEnabled(const Config& cfg)
 {
+    const bool ppPreferCompute = ResolveVendorAutoBool(cfg.postProcessingPreferCompute, ActiveGpuInfo());
     return cfg.fxBatchAsync || (cfg.fxBatchAsyncSize > 0 && cfg.fxBatchAsyncSize != 32) ||
            cfg.fxEarlyScheduleAsync ||
            (cfg.niagaraTickBatchSize > 0 && cfg.niagaraTickBatchSize != 4) ||
@@ -44,7 +45,7 @@ bool AnyBatchStreamEnabled(const Config& cfg)
            cfg.frustumCullPrimitivesPerTask > 0 ||
            (cfg.lumenScenePrimitivesPerTask > 0 && cfg.lumenScenePrimitivesPerTask != 128) ||
            (cfg.lumenSceneMeshCardsPerTask > 0 && cfg.lumenSceneMeshCardsPerTask != 128) ||
-           cfg.postProcessingPreferCompute || cfg.streamingAmortizeCpuToGpuCopy ||
+           ppPreferCompute || cfg.streamingAmortizeCpuToGpuCopy ||
            cfg.shaderLibraryAsyncIoDontCache || cfg.pakCacheNewTrim ||
            cfg.streamingPrestreamingRequests ||
            (cfg.maxPrecacheRequestsInFlight > 0 && cfg.maxPrecacheRequestsInFlight != 2) ||
@@ -53,6 +54,7 @@ bool AnyBatchStreamEnabled(const Config& cfg)
 
 int CountBatchStreamEnabled(const Config& cfg)
 {
+    const bool ppPreferCompute = ResolveVendorAutoBool(cfg.postProcessingPreferCompute, ActiveGpuInfo());
     return (cfg.fxBatchAsync ? 1 : 0) +
            ((cfg.fxBatchAsyncSize > 0 && cfg.fxBatchAsyncSize != 32) ? 1 : 0) +
            (cfg.fxEarlyScheduleAsync ? 1 : 0) +
@@ -61,7 +63,7 @@ int CountBatchStreamEnabled(const Config& cfg)
            (cfg.frustumCullPrimitivesPerTask > 0 ? 1 : 0) +
            ((cfg.lumenScenePrimitivesPerTask > 0 && cfg.lumenScenePrimitivesPerTask != 128) ? 1 : 0) +
            ((cfg.lumenSceneMeshCardsPerTask > 0 && cfg.lumenSceneMeshCardsPerTask != 128) ? 1 : 0) +
-           (cfg.postProcessingPreferCompute ? 1 : 0) +
+           (ppPreferCompute ? 1 : 0) +
            (cfg.streamingAmortizeCpuToGpuCopy ? 1 : 0) +
            (cfg.shaderLibraryAsyncIoDontCache ? 1 : 0) +
            (cfg.pakCacheNewTrim ? 1 : 0) +
@@ -82,6 +84,26 @@ int CountV110Enabled(const Config& cfg)
            (cfg.chaosOptimizedAabb ? 1 : 0) +
            (cfg.halfResDepthFastClear ? 1 : 0) +
            (cfg.wpAsyncStreamingPriority ? 1 : 0);
+}
+
+bool AnyV120Enabled(const Config& cfg)
+{
+    return cfg.ioDispatcherTaskPriority || cfg.asyncIoCpuWorkPriority ||
+           cfg.chaosDeferNarrowPhase || cfg.naniteBinningTechnique ||
+           cfg.forceParallelAnimUpdate ||
+           (cfg.rhiMinDrawsPerParallelCmdList > 0 && cfg.rhiMinDrawsPerParallelCmdList != 64) ||
+           (cfg.d3d12ZeroBufferSizeMB > 0 && cfg.d3d12ZeroBufferSizeMB != 4);
+}
+
+int CountV120Enabled(const Config& cfg)
+{
+    return (cfg.ioDispatcherTaskPriority ? 1 : 0) +
+           (cfg.asyncIoCpuWorkPriority ? 1 : 0) +
+           (cfg.chaosDeferNarrowPhase ? 1 : 0) +
+           (cfg.naniteBinningTechnique ? 1 : 0) +
+           (cfg.forceParallelAnimUpdate ? 1 : 0) +
+           ((cfg.rhiMinDrawsPerParallelCmdList > 0 && cfg.rhiMinDrawsPerParallelCmdList != 64) ? 1 : 0) +
+           ((cfg.d3d12ZeroBufferSizeMB > 0 && cfg.d3d12ZeroBufferSizeMB != 4) ? 1 : 0);
 }
 
 }  // namespace
@@ -140,15 +162,22 @@ void InstallAllFixes(const GameModule& game, const Config& cfg)
             cfg.adjustTexturePoolToBudget);
     }
 
-    if (cfg.lumenSortTraceTiles || cfg.skinCacheParallelDispatch ||
+    // Never call PollGpuAdapterInfo() inside InstallAllFixes() (runs under DllMain Loader Lock).
+    // ActiveGpuInfo().detected is false here so -1 auto resolves safely to stock (0), while explicit 1/2 applies.
+    const GpuAdapterInfo& gpu = ActiveGpuInfo();
+    const bool skinCachePar = ResolveVendorAutoBool(cfg.skinCacheParallelDispatch, gpu);
+    const int gtSyncType = ResolveVendorAutoInt(cfg.gameThreadSyncType, 1, gpu);
+    const bool wpAsyncStream = ResolveVendorAutoBool(cfg.wpAsyncStreamingUpdate, gpu);
+
+    if (cfg.lumenSortTraceTiles || skinCachePar ||
         cfg.distanceFieldMergeUpdateBounds || cfg.sortGeneratedNaniteInstances ||
         cfg.naniteTileVisBufferClear || cfg.vsmLightExtentShadowMask ||
         cfg.vsmDynamicHzb || cfg.cloudExecutionFlowEarlyOut ||
         cfg.hairComputeRasterCulling || cfg.hairVisibilityTileCompaction ||
-        cfg.gameThreadSyncType > 0 || cfg.fidelityFxFiAsyncWorkloads) {
+        gtSyncType > 0 || cfg.fidelityFxFiAsyncWorkloads) {
         ApplyGpuPipeline(
             cfg.lumenSortTraceTiles,
-            cfg.skinCacheParallelDispatch,
+            skinCachePar,
             cfg.distanceFieldMergeUpdateBounds,
             cfg.sortGeneratedNaniteInstances,
             cfg.naniteTileVisBufferClear,
@@ -157,19 +186,19 @@ void InstallAllFixes(const GameModule& game, const Config& cfg)
             cfg.cloudExecutionFlowEarlyOut,
             cfg.hairComputeRasterCulling,
             cfg.hairVisibilityTileCompaction,
-            cfg.gameThreadSyncType,
+            gtSyncType,
             cfg.fidelityFxFiAsyncWorkloads);
     }
 
     if (cfg.allowBatchedTicks || cfg.d3d12MaxCommandsPerList > 0 ||
         cfg.d3d12OuterOcclusionQuery || cfg.adaptiveAddToWorld ||
-        cfg.wpAsyncStreamingUpdate || cfg.limitTexturePoolToVram) {
+        wpAsyncStream || cfg.limitTexturePoolToVram) {
         ApplyEngineTweaks(
             cfg.allowBatchedTicks,
             cfg.d3d12MaxCommandsPerList,
             cfg.d3d12OuterOcclusionQuery,
             cfg.adaptiveAddToWorld,
-            cfg.wpAsyncStreamingUpdate,
+            wpAsyncStream,
             cfg.limitTexturePoolToVram);
     }
 
@@ -195,6 +224,10 @@ void InstallAllFixes(const GameModule& game, const Config& cfg)
 
     if (AnyV110Enabled(cfg)) {
         ApplyV110Tweaks(cfg, true);
+    }
+
+    if (AnyV120Enabled(cfg)) {
+        ApplyV120Tweaks(cfg, true);
     }
 
     if (cfg.gpuAsyncCompute || cfg.customDepthFastClear || cfg.hzbOcclusion) {
@@ -235,11 +268,28 @@ void InstallAllFixes(const GameModule& game, const Config& cfg)
         InstallHitchLedger();
     }
     TickHitchLedger(cfg);
+
+    if (cfg.transientHeapKeepMB != 0) {
+        InstallTransientHeapKeep();
+    }
+    // Defer TickTransientHeapKeep() until ConfigMonitorProc runs outside DllMain Loader Lock.
+
+    if (cfg.dlssAutoExposure != 0) {
+        ApplyDlssTweaks(cfg.dlssAutoExposure);
+    }
 }
 
 void TickAllFixes(const Config& cfg)
 {
     const bool active = cfg.enabled;
+    if (active) {
+        PollGpuAdapterInfo();
+    }
+    const GpuAdapterInfo& gpu = ActiveGpuInfo();
+    const bool skinCachePar = active && ResolveVendorAutoBool(cfg.skinCacheParallelDispatch, gpu);
+    const int gtSyncType = active ? ResolveVendorAutoInt(cfg.gameThreadSyncType, 1, gpu) : 0;
+    const bool wpAsyncStream = active && ResolveVendorAutoBool(cfg.wpAsyncStreamingUpdate, gpu);
+
     SetGpuSceneParallelUpload(active && cfg.gpuSceneParallelUpload);
     ApplyUploadMemoryKeep(
         active ? cfg.uploadMemoryKeepFrames : 0,
@@ -262,7 +312,7 @@ void TickAllFixes(const Config& cfg)
         active && cfg.adjustTexturePoolToBudget);
     ApplyGpuPipeline(
         active && cfg.lumenSortTraceTiles,
-        active && cfg.skinCacheParallelDispatch,
+        skinCachePar,
         active && cfg.distanceFieldMergeUpdateBounds,
         active && cfg.sortGeneratedNaniteInstances,
         active && cfg.naniteTileVisBufferClear,
@@ -271,14 +321,14 @@ void TickAllFixes(const Config& cfg)
         active && cfg.cloudExecutionFlowEarlyOut,
         active && cfg.hairComputeRasterCulling,
         active && cfg.hairVisibilityTileCompaction,
-        active ? cfg.gameThreadSyncType : 0,
+        gtSyncType,
         active && cfg.fidelityFxFiAsyncWorkloads);
     ApplyEngineTweaks(
         active && cfg.allowBatchedTicks,
         active ? cfg.d3d12MaxCommandsPerList : 0,
         active && cfg.d3d12OuterOcclusionQuery,
         active && cfg.adaptiveAddToWorld,
-        active && cfg.wpAsyncStreamingUpdate,
+        wpAsyncStream,
         active && cfg.limitTexturePoolToVram);
     ApplyRamIoTweaks(
         active ? cfg.ioDispatcherCacheSizeMB : 0,
@@ -290,6 +340,7 @@ void TickAllFixes(const Config& cfg)
     ApplySubsystemTweaks(cfg, active);
     ApplyBatchStreamingTweaks(cfg, active);
     ApplyV110Tweaks(cfg, active);
+    ApplyV120Tweaks(cfg, active);
     ApplyGpuAsyncCompute(
         active && cfg.gpuAsyncCompute,
         active && cfg.customDepthFastClear,
@@ -321,11 +372,16 @@ void TickAllFixes(const Config& cfg)
         InstallHitchLedger();
     }
     TickHitchLedger(cfg);
+    if (active && cfg.transientHeapKeepMB != 0) {
+        InstallTransientHeapKeep();
+    }
+    TickTransientHeapKeep(cfg);
+    ApplyDlssTweaks(active ? cfg.dlssAutoExposure : 0);
 }
 
 void OnConfigReloaded(const Config& cfg)
 {
-    LogDebug("[core] config reloaded: Enabled=%d LogLevel=%d GpuSceneParallelUpload=%d UploadKeep=%d/%d ParShadows=%d GpuCull=%d/%d/%d/%d/%d GpuVram=%d/%d/%d/%d/%d/%d/%d/%d GpuPipe=%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d EngineTw=%d/%d/%d/%d/%d/%d RamIo=%d/%d/%d/%d/%d/%d Subsys=%d/22 BatchIo=%d/15 V110=%d/4 GpuAsync=%d/%d/%d StreamReg=%d StreamAddPrim=%d AsyncTick=%d/%d/%d Stage5=%d/%d/%d GcDefer=%ds HitchLedger=%d",
+    LogDebug("[core] config reloaded: Enabled=%d LogLevel=%d GpuSceneParallelUpload=%d UploadKeep=%d/%d ParShadows=%d GpuCull=%d/%d/%d/%d/%d GpuVram=%d/%d/%d/%d/%d/%d/%d/%d GpuPipe=%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d/%d EngineTw=%d/%d/%d/%d/%d/%d RamIo=%d/%d/%d/%d/%d/%d Subsys=%d/22 BatchIo=%d/15 V110=%d/4 V120=%d/7 GpuAsync=%d/%d/%d StreamReg=%d StreamAddPrim=%d AsyncTick=%d/%d/%d Stage5=%d/%d/%d TransientKeep=%d DlssAE=%d GcDefer=%ds HitchLedger=%d",
              cfg.enabled ? 1 : 0, cfg.logLevel, cfg.gpuSceneParallelUpload ? 1 : 0,
              cfg.uploadMemoryKeepFrames, cfg.uploadFastAllocatorMinPages,
              cfg.parallelNonWholeSceneShadows ? 1 : 0,
@@ -336,7 +392,7 @@ void OnConfigReloaded(const Config& cfg)
              cfg.keepUsedPsos ? 1 : 0, cfg.keepPrecachedPsos ? 1 : 0,
              cfg.disableD3D12ResourceLabels ? 1 : 0, cfg.parallelStreamingAssets ? 1 : 0,
              cfg.parallelVtFeedback ? 1 : 0, cfg.adjustTexturePoolToBudget ? 1 : 0,
-             cfg.lumenSortTraceTiles ? 1 : 0, cfg.skinCacheParallelDispatch ? 1 : 0,
+             cfg.lumenSortTraceTiles ? 1 : 0, cfg.skinCacheParallelDispatch,
              cfg.distanceFieldMergeUpdateBounds ? 1 : 0, cfg.sortGeneratedNaniteInstances ? 1 : 0,
              cfg.naniteTileVisBufferClear ? 1 : 0, cfg.vsmLightExtentShadowMask ? 1 : 0,
              cfg.vsmDynamicHzb ? 1 : 0, cfg.cloudExecutionFlowEarlyOut ? 1 : 0,
@@ -344,16 +400,18 @@ void OnConfigReloaded(const Config& cfg)
              cfg.gameThreadSyncType, cfg.fidelityFxFiAsyncWorkloads ? 1 : 0,
              cfg.allowBatchedTicks ? 1 : 0, cfg.d3d12MaxCommandsPerList,
              cfg.d3d12OuterOcclusionQuery ? 1 : 0, cfg.adaptiveAddToWorld ? 1 : 0,
-             cfg.wpAsyncStreamingUpdate ? 1 : 0, cfg.limitTexturePoolToVram ? 1 : 0,
+             cfg.wpAsyncStreamingUpdate, cfg.limitTexturePoolToVram ? 1 : 0,
              cfg.ioDispatcherCacheSizeMB, cfg.ioDispatcherBufferMemoryMB, cfg.ioDispatcherDecompWorkers,
              cfg.sceneRenderTargetResizeMethod, cfg.d3d12UpdateTex3DCompute ? 1 : 0, cfg.slateGlobalInvalidation ? 1 : 0,
              CountSubsysEnabled(cfg),
              CountBatchStreamEnabled(cfg),
              CountV110Enabled(cfg),
+             CountV120Enabled(cfg),
              cfg.gpuAsyncCompute ? 1 : 0, cfg.customDepthFastClear ? 1 : 0, cfg.hzbOcclusion ? 1 : 0,
              cfg.streamRegisterGranularity, cfg.streamAddPrimitiveGranularity,
              cfg.asyncTickDispatch ? 1 : 0, cfg.asyncTickCleanup ? 1 : 0, cfg.concurrentTickQueue ? 1 : 0,
              cfg.projDataCache ? 1 : 0, cfg.taskStealFastEmpty ? 1 : 0, cfg.workerSpinIterations,
+             cfg.transientHeapKeepMB, cfg.dlssAutoExposure,
              cfg.gcDeferMaxSeconds, cfg.hitchLedger ? 1 : 0);
     if (cfg.enabled && !g_fixesInstalled) {
         InstallAllFixes(Game(), cfg);
@@ -362,7 +420,7 @@ void OnConfigReloaded(const Config& cfg)
     TickAllFixes(cfg);
 }
 
-void ShutdownAllFixes()
+void ShutdownAllFixes(bool processTerminating)
 {
     SetGpuSceneParallelUpload(false);
     ApplyUploadMemoryKeep(0, 0);
@@ -376,6 +434,7 @@ void ShutdownAllFixes()
     ApplySubsystemTweaks(ActiveConfig(), false);
     ApplyBatchStreamingTweaks(ActiveConfig(), false);
     ApplyV110Tweaks(ActiveConfig(), false);
+    ApplyV120Tweaks(ActiveConfig(), false);
     ApplyStreamGranularity(0, 0);
     ApplyParallelTick(false, false, false);
     ShutdownProjDataCache();
@@ -383,6 +442,9 @@ void ShutdownAllFixes()
     ApplyWorkerSpin(0);
     ShutdownGcPassAfterBusy();
     ShutdownHitchLedger();
+    ShutdownTransientHeapKeep(processTerminating);
+    ShutdownGpuInfo(processTerminating);
+    ApplyDlssTweaks(0);
     if (g_fixesInstalled) {
         g_fixesInstalled = false;
         Log("[core] fixes shut down cleanly");

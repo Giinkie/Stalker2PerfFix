@@ -39,19 +39,42 @@ REQUIRED_NEXUS_INVARIANTS = (
 # Optional Tweaks bullet parsed from Nexus_Description.txt.
 TWEAK_TRANSLATIONS: tuple[tuple[str, dict[str, str]], ...] = (
     (
+        "GameThreadSyncType=-1",
+        {
+            "ru": (
+                "Автонастройка по производителю GPU (секция [Optional] в самом верху "
+                "Stalker2PerfFix.ini): GameThreadSyncType=-1, SkinCacheParallelDispatch=-1, "
+                "WpAsyncStreamingUpdate=-1, PostProcessingPreferCompute=-1 (автоматически "
+                "включены на AMD и отключены на NVIDIA / Intel / прочих через безопасное "
+                "DXGI-определение; задайте 0 или 1 для принудительного выбора, либо 2 для "
+                "SwapChain flip у GameThreadSyncType)."
+            ),
+            "ua": (
+                "Автоналаштування за виробником GPU (секція [Optional] у самому верху "
+                "Stalker2PerfFix.ini): GameThreadSyncType=-1, SkinCacheParallelDispatch=-1, "
+                "WpAsyncStreamingUpdate=-1, PostProcessingPreferCompute=-1 (автоматично "
+                "увімкнені на AMD і вимкнені на NVIDIA / Intel / інших через безпечне "
+                "DXGI-визначення; задайте 0 або 1 для примусового вибору, або 2 для "
+                "SwapChain flip у GameThreadSyncType)."
+            ),
+        },
+    ),
+    (
         "ProjDataCache=1",
         {
             "ru": (
-                "Если упор в CPU или Frame Generation ВЫКЛЮЧЕН: попробуйте задать "
-                "ProjDataCache=1 в секции [CPU] (кэширует запросы проекции вида с "
-                "попаданием 99.5% и снижает нагрузку CPU Busy примерно на ~1.9%). "
-                "По умолчанию оставлено 0, так как с FSR Frame Generation при упоре в GPU "
-                "фреймпейсинг немного ровнее без кэша."
+                "Если упор в CPU или Frame Generation ВЫКЛЮЧЕН: задайте ProjDataCache=1 "
+                "в секции [Optional] в верху Stalker2PerfFix.ini (прежняя секция [CPU] "
+                "также поддерживается; кэширует запросы проекции вида с попаданием 99.5% "
+                "и снижает нагрузку CPU Busy примерно на ~1.9%). По умолчанию оставлено 0, "
+                "так как с FSR Frame Generation при упоре в GPU фреймпейсинг немного ровнее "
+                "без кэша."
             ),
             "ua": (
                 "Якщо навантаження впирається в CPU або Frame Generation ВИМКНЕНО: "
-                "спробуйте задати ProjDataCache=1 у секції [CPU] (кешує запити проєкції "
-                "виду з влучанням 99.5% і знижує навантаження CPU Busy приблизно на ~1.9%). "
+                "задайте ProjDataCache=1 у секції [Optional] у верху Stalker2PerfFix.ini "
+                "(попередня секція [CPU] також підтримується; кешує запити проєкції виду "
+                "з влучанням 99.5% і знижує навантаження CPU Busy приблизно на ~1.9%). "
                 "За замовчуванням залишено 0, оскільки з FSR Frame Generation при упорі "
                 "в GPU фреймпейсинг трохи рівніший без кешу."
             ),
@@ -62,15 +85,53 @@ TWEAK_TRANSLATIONS: tuple[tuple[str, dict[str, str]], ...] = (
         {
             "ru": (
                 "Для видеокарт с 8 ГБ VRAM на пресете High: можно протестировать "
-                "AdjustTexturePoolToBudget=1 ([VRAM]) + LimitTexturePoolToVram=1 ([Engine]). "
-                "По умолчанию оставлено 0, так как на пресете Ultra это может вызывать "
-                "статтеры выгрузки текстур."
+                "AdjustTexturePoolToBudget=1 + LimitTexturePoolToVram=1 в секции [Optional] "
+                "(прежние секции [VRAM] / [Engine] также поддерживаются). По умолчанию "
+                "оставлено 0, так как на пресете Ultra это может вызывать статтеры выгрузки "
+                "текстур."
             ),
             "ua": (
                 "Для відеокарт із 8 ГБ VRAM на пресеті High: можна протестувати "
-                "AdjustTexturePoolToBudget=1 ([VRAM]) + LimitTexturePoolToVram=1 ([Engine]). "
-                "За замовчуванням залишено 0, оскільки на пресеті Ultra це може спричиняти "
-                "статтери вивантаження текстур."
+                "AdjustTexturePoolToBudget=1 + LimitTexturePoolToVram=1 у секції [Optional] "
+                "(попередні секції [VRAM] / [Engine] також підтримуються). За замовчуванням "
+                "залишено 0, оскільки на пресеті Ultra це може спричиняти статтери "
+                "вивантаження текстур."
+            ),
+        },
+    ),
+    (
+        "TransientHeapKeepMB=128",
+        {
+            "ru": (
+                "Только для видеокарт с 12+ ГБ VRAM: попробуйте задать "
+                "TransientHeapKeepMB=128 (или -1 для авторежима 256 МБ на >=10 ГБ VRAM) "
+                "в секции [Optional] — удерживает освобождённые RHI transient-кучи дольше "
+                "16-кадрового GC с защитой по бюджету DXGI VRAM и гистерезисом; на "
+                "видеокартах 6–8 ГБ оставьте 0."
+            ),
+            "ua": (
+                "Лише для відеокарт із 12+ ГБ VRAM: спробуйте задати "
+                "TransientHeapKeepMB=128 (або -1 для авторежиму 256 МБ на >=10 ГБ VRAM) "
+                "у секції [Optional] — утримує звільнені RHI transient-купи довше "
+                "16-кадрового GC із захистом за бюджетом DXGI VRAM і гістерезисом; на "
+                "відеокартах 6–8 ГБ залиште 0."
+            ),
+        },
+    ),
+    (
+        "DlssAutoExposure=1",
+        {
+            "ru": (
+                "Для видеокарт NVIDIA RTX при шлейфах/гостинге DLSS (дождь, темнота, вода): "
+                "попробуйте задать DlssAutoExposure=1 в секции [Optional] (0 = сток без "
+                "изменений, 1 = принудительная внутренняя автоэкспозиция DLSS, "
+                "2 = принудительная экспозиция движка 0). По умолчанию оставлено 0."
+            ),
+            "ua": (
+                "Для відеокарт NVIDIA RTX у разі шлейфів/гостингу DLSS (дощ, темрява, вода): "
+                "спробуйте задати DlssAutoExposure=1 у секції [Optional] (0 = сток без змін, "
+                "1 = примусова внутрішня автоекспозиція DLSS, 2 = примусова експозиція "
+                "рушія 0). За замовчуванням залишено 0."
             ),
         },
     ),
@@ -79,11 +140,11 @@ TWEAK_TRANSLATIONS: tuple[tuple[str, dict[str, str]], ...] = (
         {
             "ru": (
                 "Отключить CSV-логирование статтеров: задайте HitchLedger=0 в секции "
-                "[Diagnostics]."
+                "[Optional] (прежняя секция [Diagnostics] также поддерживается)."
             ),
             "ua": (
                 "Вимкнути CSV-логування статтерів: задайте HitchLedger=0 у секції "
-                "[Diagnostics]."
+                "[Optional] (попередня секція [Diagnostics] також підтримується)."
             ),
         },
     ),

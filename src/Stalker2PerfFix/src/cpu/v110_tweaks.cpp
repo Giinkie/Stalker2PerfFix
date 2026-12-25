@@ -53,6 +53,10 @@ constexpr char kReadMovR12d[] = "44 8B 25 ?? ?? ?? ??";
 constexpr char kReadMovEbp[]  = "8B 2D ?? ?? ?? ??";
 constexpr char kReadMovEbx[]  = "8B 1D ?? ?? ?? ??";
 constexpr char kReadMovEcx[]  = "8B 0D ?? ?? ?? ??";
+constexpr char kReadMovEdi[]  = "8B 3D ?? ?? ?? ??";
+constexpr char kReadMovEsi[]  = "8B 35 ?? ?? ?? ??";
+constexpr char kReadMovEdx[]  = "8B 15 ?? ?? ?? ??";
+constexpr char kReadMovEax[]  = "8B 05 ?? ?? ?? ??";
 
 constexpr char kRegCvarRef[] =
     "48 8D 15 ?? ?? ?? ?? "
@@ -103,7 +107,11 @@ bool HasTaskPrioReader(const GameModule& game, const uint8_t* slotAddr)
     return !FindRipRefs(game.text, kReadMovR12d, 3, 7, slotAddr, 1).empty() ||
            !FindRipRefs(game.text, kReadMovEbp, 2, 6, slotAddr, 1).empty() ||
            !FindRipRefs(game.text, kReadMovEbx, 2, 6, slotAddr, 1).empty() ||
-           !FindRipRefs(game.text, kReadMovEcx, 2, 6, slotAddr, 1).empty();
+           !FindRipRefs(game.text, kReadMovEcx, 2, 6, slotAddr, 1).empty() ||
+           !FindRipRefs(game.text, kReadMovEdi, 2, 6, slotAddr, 1).empty() ||
+           !FindRipRefs(game.text, kReadMovEsi, 2, 6, slotAddr, 1).empty() ||
+           !FindRipRefs(game.text, kReadMovEdx, 2, 6, slotAddr, 1).empty() ||
+           !FindRipRefs(game.text, kReadMovEax, 2, 6, slotAddr, 1).empty();
 }
 
 bool HasRefBoolReader(const GameModule& game, const uint8_t* varAddr)
@@ -484,6 +492,7 @@ bool V110TweaksVerifyDynamicForTest(const GameModule& game)
 bool V110TweaksVerifyRestoredForTest()
 {
     for (const auto& v : g_v110Vars) {
+        if (!v.addr) return false;
         if (v.ours) return false;
         if (v.kind == V110Kind::TaskPrio) {
             if (*static_cast<const volatile LONG*>(v.addr) != v.stockVal) return false;

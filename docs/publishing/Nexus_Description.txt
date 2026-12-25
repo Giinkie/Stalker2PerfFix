@@ -10,12 +10,12 @@ None of the default fixes downgrade textures, shadows, lighting, LODs, foliage, 
 [line]
 [size=4][b]Key Features[/b][/size]
 [list]
-[*][b]69 active zero-loss optimizations[/b] (+ 25 optional opt-in switches in [i]Stalker2PerfFix.ini[/i]) across D3D12 (including compute 3D texture updates and half-res depth fast clear), GPU culling/pipeline, async ticks, elevated async navigation and World Partition streaming task priorities, SIMD Chaos AABB transforms, busy-frame GC deferral, streaming granularity, auto-tiered RAM IoDispatcher cache, subsystem threading, and FX/Lumen batching.
+[*][b]71 active zero-loss optimizations[/b] (+ 32 optional opt-in switches in [i]Stalker2PerfFix.ini[/i], with all user-facing optional & vendor-auto tweaks grouped cleanly under [b][Optional][/b] right at the top of the INI) — 67 universal active + 4 GPU-vendor auto-tuned ([i]-1[/i] auto: ON on AMD, OFF on NVIDIA/Intel/other via safe DXGI VendorId detection) across D3D12 (compute 3D texture updates, half-res depth fast clear), GPU culling/pipeline, Nanite shading binning ([i]NaniteBinningTechnique=1[/i]), async ticks, elevated IoDispatcher async decompression ([i]IoDispatcherTaskPriority=1[/i]), async navigation, and World Partition streaming task priorities, SIMD Chaos AABB transforms, busy-frame GC deferral, streaming granularity, auto-tiered RAM IoDispatcher cache, subsystem threading, and FX/Lumen batching.
 [*][b]Four platform packages (Steam [i]Win64[/i] & Xbox / MS Store [i]WinGDK[/i]):[/b] standard [i]version.dll[/i] proxy (no extra mod loaders needed) and a dedicated zero-export [i]Stalker2PerfFix.asi[/i] plugin ([i]KERNEL32.dll[/i] only) for [b]OptiScaler[/b], [b]OptiScaler forks[/b], or [b]Ultimate ASI Loader[/b] when another mod already occupies [i]version.dll[/i] (e.g. [i]Environment Bullet Ricochets[/i] or a Frame Generation [i]version.dll[/i] proxy).
-[*][b]Version-independent fail-safe signature scanning:[/b] dynamically locates every CVar, struct offset, and hook in memory via byte signatures instead of hardcoded offsets — automatically adapts across game hotfixes (verified on Steam [i]0xB3C6C8B4[/i], Steam v2.1.0 [i]0x2B1AEEBF[/i], and Xbox / MS Store WinGDK [i]0xBCFCD877[/i]). If a future game patch changes an address, only that individual fix disables itself safely without crashing.
+[*][b]Version-independent fail-safe signature scanning:[/b] dynamically locates every CVar, struct offset, and hook in memory via byte signatures instead of hardcoded offsets — automatically adapts across game hotfixes (verified on Steam [i]0xB3C6C8B4[/i], Steam v2.1.0 [i]0x2B1AEEBF[/i], Steam v2.1.5 [i]0x8BC4E2C8[/i], and Xbox / MS Store WinGDK [i]0xBCFCD877[/i]). If a future game patch changes an address, only that individual fix disables itself safely without crashing.
 [*][b]Clean sibling coexistence & duplicate-load guard:[/b] never conflicts with [b]OptiScaler[/b] ([i]dxgi.dll[/i]), [b]S2AE[/b] ([i]winmm.dll[/i]), or [b]UE4SS[/b] ([i]dwmapi.dll[/i]), automatically yields if another [i]Engine.ini[/i] or [i].pak[/i] mod overrides a tracked CVar, and safely skips double-initialization if both [i]version.dll[/i] and [i].asi[/i] are accidentally installed.
 [*][b]Live 1-second INI hot-reload:[/b] change settings or toggle [i]Enabled=0[/i] on the fly without restarting the game.
-[*][b]Vendor-agnostic & Linux/Proton compatible:[/b] works on AMD, NVIDIA, and Intel GPUs on Windows, plus Steam Deck / Linux with [i]WINEDLLOVERRIDES[/i].
+[*][b]Automatic GPU-vendor profiling & Linux/Proton compatible:[/b] safe Loader-Lock-free DXGI VendorId detection logs your adapter ([i][gpu][/i]) alongside OS/RAM/CPU telemetry ([i][host][/i]) and auto-tunes 4 vendor-sensitive tweaks (ON on AMD, OFF on NVIDIA/Intel/other) across Windows and Steam Deck / Linux with [i]WINEDLLOVERRIDES[/i].
 [*][b]100% Open Source (MIT):[/b] full C++20 source code, dynamic offline self-test suite, and raw benchmark methodology available on GitHub: [url=https://github.com/Giinkie/Stalker2PerfFix]GitHub Repository[/url]
 [/list]
 
@@ -37,6 +37,13 @@ Measured on automated Zone traversal ([i]Run[/i] & [i]Sweep[/i] 30-minute benchm
 [*][b]Medium Run (traversal):[/b] Avg FPS 59.67 -> 59.56 (-0.19%, [b]+3.52%[/b] vs Stock) | 1% Low 30.70 -> 32.87 ([b]+7.07%[/b], [b]+16.65%[/b] vs Stock) | 0.1% Low 23.80 -> 23.74 (-0.27%, [b]+5.49%[/b] vs Stock) | P99 FrameTime 32.57 -> 30.42 ms ([b]-6.60%[/b], [b]-14.27%[/b] vs Stock) | Max FrameTime 49.41 -> 48.32 ms ([b]-2.21%[/b], [b]-4.71%[/b] vs Stock) | Hitches >=33.3ms/m 34.3 -> 31.1 ([b]-9.43%[/b], [b]-17.52%[/b] vs Stock) | CPU Busy [b]-0.59%[/b] (-2.11% vs Stock), GPU Busy [b]-3.43%[/b] vs Stock | [b]0[/b] hitches >=50ms & >=100ms
 [*][b]Medium Sweep (360° camera):[/b] Avg FPS 58.94 -> 60.10 ([b]+1.97%[/b], [b]+1.92%[/b] vs Stock) | 1% Low 37.85 -> 39.02 ([b]+3.11%[/b], [b]+2.00%[/b] vs Stock) | 0.1% Low 23.52 -> 25.13 ([b]+6.85%[/b], [b]+3.65%[/b] vs Stock) | Max FrameTime 48.92 -> 47.00 ms ([b]-3.94%[/b]) | Hitches >=33.3ms/m 13.0 -> 6.4 ([b]-50.90%[/b], [b]-15.42%[/b] vs Stock) | CPU Busy [b]-2.77%[/b], GPU Busy [b]-1.89%[/b], DisplayLat [b]-2.82%[/b] | [b]0[/b] hitches >=50ms & >=100ms
 [/list]
+
+[b]v1.1.0 -> v1.2.0 (Medium preset, 1920x1080, FSR Quality + FSR FG ON + Allow Async, NVIDIA Reflex ON+Boost, NVIDIA GeForce GTX 1660 Ti 6 GB, 30-minute Run & Sweep):[/b]
+[list]
+[*][b]Medium Run (traversal):[/b] Avg FPS 94.15 -> 95.58 ([b]+1.52%[/b], [b]+1.74%[/b] vs Stock; CPU [b]-1.88%[/b], GPU [b]-1.82%[/b], DispLat [b]-1.71%[/b] vs Stock) | 1% Low 61.32 -> 73.88 ([b]+20.48%[/b]) | 0.1% Low 42.23 -> 56.10 ([b]+32.84%[/b]) | Frame jitter |dFT| 0.961 -> 0.652 ms ([b]-32.2%[/b]) | Spikes >=18ms/m 32.87 -> 5.17 ([b]-84.3%[/b]) | Max FrameTime [b]40.0 ms[/b] ([b]-42.6%[/b] vs Stock 69.7 ms) | [b]0[/b] hitches >=50ms & >=100ms ([b]-100%[/b] vs Stock)
+[*][b]Medium Sweep (360° camera):[/b] Avg FPS 94.96 -> 94.68 (-0.29%, +0.10% vs Stock) | 1% Low 74.86 -> 78.57 ([b]+4.96%[/b]) | 0.1% Low 53.46 -> 61.82 ([b]+15.64%[/b]) | Frame jitter |dFT| 0.747 -> 0.603 ms ([b]-19.3%[/b]) | Spikes >=18ms/m 7.47 -> 1.20 ([b]-83.9%[/b]) | Max FrameTime [b]49.8 ms[/b] (-3.17% vs Stock 51.5 ms) | [b]0[/b] hitches >=50ms & >=100ms
+[/list]
+[i]On NVIDIA GPUs, the major jump from v1.1.0 -> v1.2.0 comes from automatic GPU-vendor profiling disabling 4 AMD-tuned tweaks that conflicted with Reflex + FSR FG, plus adding IoDispatcherTaskPriority=1 and NaniteBinningTechnique=1 (reaching 97.13 Avg / 75.76 1% Low / 0 >=33.3ms in clear 15m screening before weather/fog/rain in the 30m Run).[/i]
 
 [line]
 [size=4][b]Installation[/b][/size]
@@ -90,9 +97,12 @@ Launch the game and open [i]Stalker2PerfFix.log[/i] next to your DLL/ASI (or in 
 [line]
 [size=4][b]Optional Tweaks (Stalker2PerfFix.ini)[/b][/size]
 [list]
-[*][b]CPU-bound / Frame Gen OFF:[/b] Try setting [i]ProjDataCache=1[/i] under [b][CPU][/b] (caches view projection queries at 99.5% hit rate and reduces CPU busy time by ~1.9%). Left [i]0[/i] by default because FSR Frame Generation paces slightly tighter with it off when GPU-bound.
-[*][b]8 GB VRAM on High preset:[/b] You can test [i]AdjustTexturePoolToBudget=1[/i] ([i][VRAM][/i]) + [i]LimitTexturePoolToVram=1[/i] ([i][Engine][/i]). Left [i]0[/i] by default because it can cause texture eviction stalls on Ultra.
-[*][b]Disable hitch CSV logging:[/b] Set [i]HitchLedger=0[/i] under [b][Diagnostics][/b].
+[*][b]GPU-vendor auto-tuned tweaks ([i][Optional][/i] at top of INI):[/b] [i]GameThreadSyncType=-1[/i], [i]SkinCacheParallelDispatch=-1[/i], [i]WpAsyncStreamingUpdate=-1[/i], [i]PostProcessingPreferCompute=-1[/i] (auto-enabled on AMD, auto-disabled on NVIDIA / Intel / other via safe DXGI detection; set [i]0[/i] or [i]1[/i] to force, or [i]2[/i] for SwapChain flip on [i]GameThreadSyncType[/i]).
+[*][b]CPU-bound / Frame Gen OFF:[/b] Set [i]ProjDataCache=1[/i] under [b][Optional][/b] (legacy [i][CPU][/i] also supported; caches view projection queries at 99.5% hit rate and reduces CPU busy time by ~1.9%). Left [i]0[/i] by default because FSR Frame Generation paces slightly tighter with it off when GPU-bound.
+[*][b]8 GB VRAM on High preset:[/b] Test [i]AdjustTexturePoolToBudget=1[/i] + [i]LimitTexturePoolToVram=1[/i] under [b][Optional][/b] (legacy [i][VRAM][/i] / [i][Engine][/i] also supported). Left [i]0[/i] by default because it can cause texture eviction stalls on Ultra.
+[*][b]12+ GB VRAM GPUs only:[/b] Try [i]TransientHeapKeepMB=128[/i] (or [i]-1[/i] auto for 256 MB on >=10 GB VRAM) under [b][Optional][/b] to keep freed RHI transient heaps past 16-frame GC latency with a DXGI VRAM-budget hysteresis guard; leave [i]0[/i] on 6–8 GB GPUs.
+[*][b]NVIDIA RTX DLSS ghosting (rain / dark areas / water):[/b] Try [i]DlssAutoExposure=1[/i] under [b][Optional][/b] ([i]0[/i]=stock untouched, [i]1[/i]=force DLSS internal auto-exposure, [i]2[/i]=force engine exposure [i]0[/i]). Left [i]0[/i] by default.
+[*][b]Disable hitch CSV logging:[/b] Set [i]HitchLedger=0[/i] under [b][Optional][/b] (legacy [i][Diagnostics][/i] also supported).
 [/list]
 
 [line]

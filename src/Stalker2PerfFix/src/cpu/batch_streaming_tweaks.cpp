@@ -343,7 +343,7 @@ void BuildTargets(const Config& cfg, bool active, int32_t (&targets)[kBatchVarCo
     targets[5] = active ? cfg.frustumCullPrimitivesPerTask : 0;
     targets[6] = active ? cfg.lumenScenePrimitivesPerTask : 0;
     targets[7] = active ? cfg.lumenSceneMeshCardsPerTask : 0;
-    targets[8] = (active && cfg.postProcessingPreferCompute) ? 1 : 0;
+    targets[8] = (active && ResolveVendorAutoBool(cfg.postProcessingPreferCompute, ActiveGpuInfo())) ? 1 : 0;
     targets[9] = (active && cfg.streamingAmortizeCpuToGpuCopy) ? 1 : 0;
     targets[10] = (active && cfg.shaderLibraryAsyncIoDontCache) ? 1 : 0;
     targets[11] = (active && cfg.pakCacheNewTrim) ? 1 : 0;
@@ -422,6 +422,8 @@ bool BatchStreamingTweaksUnitTest()
     volatile LONG fxBatchSizeVal = 32;
     int32_t earlySchedVals[2] = {0, 0};
     int32_t* volatile earlySchedSlot = earlySchedVals;
+    int32_t ppComputeVals[2] = {0, 0};
+    int32_t* volatile ppComputeSlot = ppComputeVals;
 
     BatchVar saved[kBatchVarCount]{};
     std::memcpy(saved, g_batchVars, sizeof(g_batchVars));
@@ -430,6 +432,7 @@ bool BatchStreamingTweaksUnitTest()
     auto restoreState = [&]() {
         std::memcpy(g_batchVars, saved, sizeof(g_batchVars));
         g_initTickMs = savedInit;
+        GpuInfoResetForTest();
     };
 
     for (auto& v : g_batchVars) {
@@ -440,16 +443,38 @@ bool BatchStreamingTweaksUnitTest()
         v.reportedOther = false;
         v.yielded = false;
     }
-    // 0: RefInt (0->1), 1: RefInt (32->64 with live update), 2: TcvInt (0->1).
+    // 0: RefInt (0->1), 1: RefInt (32->64 with live update), 2: TcvInt (0->1),
+    // 8: TcvInt (vendor-auto PostProcessing.PreferCompute).
     g_batchVars[0].addr = const_cast<void*>(static_cast<const volatile void*>(&fxBatchAsyncVal));
     g_batchVars[1].addr = const_cast<void*>(static_cast<const volatile void*>(&fxBatchSizeVal));
     g_batchVars[2].addr = const_cast<void*>(static_cast<const volatile void*>(&earlySchedSlot));
+    g_batchVars[8].addr = const_cast<void*>(static_cast<const volatile void*>(&ppComputeSlot));
     g_initTickMs = 0;
+
+    // Default -1 with non-AMD (NVIDIA) must leave PostProcessing.PreferCompute at stock 0.
+    GpuAdapterInfo nvInfo{};
+    nvInfo.detected = true;
+    nvInfo.vendor = GpuVendor::Nvidia;
+    nvInfo.vendorId = 0x10DEu;
+    GpuInfoSetForTest(nvInfo);
 
     Config testCfg{};
     ApplyBatchStreamingTweaks(testCfg, true);
     if (fxBatchAsyncVal != 1 || fxBatchSizeVal != 64 ||
-        earlySchedVals[0] != 1 || earlySchedVals[1] != 1) {
+        earlySchedVals[0] != 1 || earlySchedVals[1] != 1 ||
+        ppComputeVals[0] != 0 || ppComputeVals[1] != 0) {
+        restoreState();
+        return false;
+    }
+
+    // Default -1 with AMD must enable PostProcessing.PreferCompute -> 1.
+    GpuAdapterInfo amdInfo{};
+    amdInfo.detected = true;
+    amdInfo.vendor = GpuVendor::Amd;
+    amdInfo.vendorId = 0x1002u;
+    GpuInfoSetForTest(amdInfo);
+    ApplyBatchStreamingTweaks(testCfg, true);
+    if (ppComputeVals[0] != 1 || ppComputeVals[1] != 1) {
         restoreState();
         return false;
     }
@@ -473,7 +498,8 @@ bool BatchStreamingTweaksUnitTest()
     // Disable must keep externally overridden fxBatchAsyncVal=5 while restoring all others cleanly.
     ApplyBatchStreamingTweaks(testCfg, false);
     if (fxBatchAsyncVal != 5 || fxBatchSizeVal != 32 ||
-        earlySchedVals[0] != 0 || earlySchedVals[1] != 0) {
+        earlySchedVals[0] != 0 || earlySchedVals[1] != 0 ||
+        ppComputeVals[0] != 0 || ppComputeVals[1] != 0) {
         restoreState();
         return false;
     }

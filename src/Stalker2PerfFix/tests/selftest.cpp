@@ -133,14 +133,43 @@ std::wstring Utf8ToWide(const char* s)
     return w;
 }
 
-bool TestConfigParse()
+bool LoadConfigFromText(const char* iniText, s2pf::Config& out)
 {
     wchar_t tmpDir[MAX_PATH] = {};
     wchar_t tmpFile[MAX_PATH] = {};
     if (!GetTempPathW(MAX_PATH, tmpDir)) return false;
     if (!GetTempFileNameW(tmpDir, L"s2p", 0, tmpFile)) return false;
 
-    const char* iniText =
+    HANDLE h = CreateFileW(tmpFile, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        DeleteFileW(tmpFile);
+        return false;
+    }
+    DWORD written = 0;
+    WriteFile(h, iniText, static_cast<DWORD>(std::strlen(iniText)), &written, nullptr);
+    CloseHandle(h);
+
+    const bool loaded = s2pf::LoadConfig(tmpFile, out);
+    DeleteFileW(tmpFile);
+    return loaded;
+}
+
+bool TestConfigParse()
+{
+    // 1. Verify v1.2.0 default Config values.
+    const s2pf::Config def{};
+    if (!def.ioDispatcherTaskPriority || !def.naniteBinningTechnique ||
+        def.asyncIoCpuWorkPriority || def.chaosDeferNarrowPhase ||
+        def.forceParallelAnimUpdate || def.rhiMinDrawsPerParallelCmdList != 0 ||
+        def.d3d12ZeroBufferSizeMB != 0 ||
+        def.skinCacheParallelDispatch != -1 || def.gameThreadSyncType != -1 ||
+        def.wpAsyncStreamingUpdate != -1 || def.postProcessingPreferCompute != -1 ||
+        def.transientHeapKeepMB != 0 || def.dlssAutoExposure != 0) {
+        return false;
+    }
+
+    // 2. Legacy sections backward compatibility (all keys in their original sections).
+    const char* legacyIni =
         "; comment\r\n"
         "[General]\r\n"
         "Enabled=0 ; disabled\r\n"
@@ -168,6 +197,7 @@ bool TestConfigParse()
         "ParallelStreamingAssets=0\r\n"
         "ParallelVtFeedback=0\r\n"
         "AdjustTexturePoolToBudget=1\r\n"
+        "TransientHeapKeepMB=256\r\n"
         "[Pipeline]\r\n"
         "LumenSortTraceTiles=1\r\n"
         "SkinCacheParallelDispatch=0\r\n"
@@ -181,6 +211,7 @@ bool TestConfigParse()
         "HairVisibilityTileCompaction=0\r\n"
         "GameThreadSyncType=2\r\n"
         "FidelityFxFiAsyncWorkloads=1\r\n"
+        "DlssAutoExposure=1\r\n"
         "[Engine]\r\n"
         "AllowBatchedTicks=0\r\n"
         "D3D12MaxCommandsPerList=15000\r\n"
@@ -249,70 +280,132 @@ bool TestConfigParse()
         "ChaosOptimizedAabb=0\r\n"
         "HalfResDepthFastClear=0\r\n"
         "WpAsyncStreamingPriority=0\r\n"
+        "[V120]\r\n"
+        "IoDispatcherTaskPriority=0\r\n"
+        "AsyncIoCpuWorkPriority=1\r\n"
+        "ChaosDeferNarrowPhase=1\r\n"
+        "NaniteBinningTechnique=0\r\n"
+        "ForceParallelAnimUpdate=1\r\n"
+        "RhiMinDrawsPerParallelCmdList=32\r\n"
+        "D3D12ZeroBufferSizeMB=16\r\n"
         "[GC]\r\n"
         "GcDeferMaxSeconds=20\r\n"
         "[Diagnostics]\r\n"
         "HitchLedger=0\r\n"
         "HitchLedgerMs=75\r\n";
 
-    HANDLE h = CreateFileW(tmpFile, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) {
-        DeleteFileW(tmpFile);
-        return false;
-    }
-    DWORD written = 0;
-    WriteFile(h, iniText, static_cast<DWORD>(std::strlen(iniText)), &written, nullptr);
-    CloseHandle(h);
-
     s2pf::Config cfg{};
-    const bool loaded = s2pf::LoadConfig(tmpFile, cfg);
-    DeleteFileW(tmpFile);
-    return loaded && !cfg.enabled && cfg.logLevel == 2 && !cfg.gpuSceneParallelUpload &&
-           cfg.uploadMemoryKeepFrames == 300 && cfg.uploadFastAllocatorMinPages == 16 &&
-           !cfg.parallelNonWholeSceneShadows && !cfg.downsampledOcclusionQueries &&
-           !cfg.occlusionCullLights && !cfg.instanceOcclusionCull && !cfg.frustumSphereTestFirst &&
-           cfg.lightCullingWorkloadMode == 2 && cfg.gpuAsyncCompute &&
-           !cfg.customDepthFastClear && cfg.hzbOcclusion &&
-           !cfg.naniteReservedResources && !cfg.transientIndirectArgs &&
-           cfg.keepUsedPsos && cfg.keepPrecachedPsos && !cfg.disableD3D12ResourceLabels &&
-           !cfg.parallelStreamingAssets && !cfg.parallelVtFeedback && cfg.adjustTexturePoolToBudget &&
-           cfg.lumenSortTraceTiles && !cfg.skinCacheParallelDispatch &&
-           !cfg.distanceFieldMergeUpdateBounds && cfg.sortGeneratedNaniteInstances &&
-           cfg.naniteTileVisBufferClear && !cfg.vsmLightExtentShadowMask &&
-           cfg.vsmDynamicHzb && !cfg.cloudExecutionFlowEarlyOut &&
-           !cfg.hairComputeRasterCulling && !cfg.hairVisibilityTileCompaction &&
-           cfg.gameThreadSyncType == 2 && cfg.fidelityFxFiAsyncWorkloads &&
-           !cfg.allowBatchedTicks && cfg.d3d12MaxCommandsPerList == 15000 &&
-           !cfg.d3d12OuterOcclusionQuery && cfg.adaptiveAddToWorld &&
-           !cfg.wpAsyncStreamingUpdate && cfg.limitTexturePoolToVram &&
-           !cfg.asyncTickDispatch &&
-           !cfg.asyncTickCleanup && cfg.concurrentTickQueue &&
-           cfg.projDataCache && cfg.taskStealFastEmpty && cfg.workerSpinIterations == 16 &&
-           cfg.streamRegisterGranularity == 3 && cfg.streamAddPrimitiveGranularity == 45 &&
-           cfg.ioDispatcherCacheSizeMB == 128 && cfg.ioDispatcherBufferMemoryMB == 32 &&
-           cfg.ioDispatcherDecompWorkers == 6 && cfg.sceneRenderTargetResizeMethod == 1 &&
-           !cfg.d3d12UpdateTex3DCompute && cfg.slateGlobalInvalidation &&
-           !cfg.shadingModelSortBatchedLights && !cfg.cloudEmptySpaceSkipping &&
-           !cfg.cloudDefaultFastClear && !cfg.approximateOcclusionQueries &&
-           !cfg.waterMeshOcclusionCulling && !cfg.skipMorphTargetEmptyLODs &&
-           !cfg.distanceFieldParallelUpdate && !cfg.audioParallelSourceProcessing &&
-           !cfg.gscParticlePoolingForce && !cfg.emitterFastPool &&
-           !cfg.chaosCacheOverlappingLeaves && !cfg.chaosSkipEmptyBodySetup &&
-           !cfg.chaosDisableCulledContacts && !cfg.grassMapAsyncFetch &&
-           !cfg.slateDeferRetainedRender && !cfg.slateIgnoreInvisibleWorldWidgets &&
-           cfg.frustumCullUseOctree && cfg.asyncRegisterLevelContext &&
-           cfg.chaosAsyncInitBody && cfg.gcIncrementalReachability &&
-           cfg.asyncEndOfFrameTasks && cfg.d3d12DriverOptimizedPsoCache &&
-           !cfg.fxBatchAsync && cfg.fxBatchAsyncSize == 48 && !cfg.fxEarlyScheduleAsync &&
-           cfg.niagaraTickBatchSize == 8 && cfg.particleManagerAsyncBatchSize == 12 &&
-           cfg.frustumCullPrimitivesPerTask == 4096 && cfg.lumenScenePrimitivesPerTask == 192 &&
-           cfg.lumenSceneMeshCardsPerTask == 192 && !cfg.postProcessingPreferCompute &&
-           !cfg.streamingAmortizeCpuToGpuCopy && !cfg.shaderLibraryAsyncIoDontCache &&
-           !cfg.pakCacheNewTrim && !cfg.streamingPrestreamingRequests &&
-           cfg.maxPrecacheRequestsInFlight == 4 && cfg.shadowCsmCaching &&
-           !cfg.navQueryPriority && !cfg.chaosOptimizedAabb &&
-           !cfg.halfResDepthFastClear && !cfg.wpAsyncStreamingPriority &&
-           cfg.gcDeferMaxSeconds == 20 && !cfg.hitchLedger && cfg.hitchLedgerMs == 75;
+    const bool legacyOk = LoadConfigFromText(legacyIni, cfg) &&
+                          !cfg.enabled && cfg.logLevel == 2 && !cfg.gpuSceneParallelUpload &&
+                          cfg.uploadMemoryKeepFrames == 300 && cfg.uploadFastAllocatorMinPages == 16 &&
+                          !cfg.parallelNonWholeSceneShadows && !cfg.downsampledOcclusionQueries &&
+                          !cfg.occlusionCullLights && !cfg.instanceOcclusionCull && !cfg.frustumSphereTestFirst &&
+                          cfg.lightCullingWorkloadMode == 2 && cfg.gpuAsyncCompute &&
+                          !cfg.customDepthFastClear && cfg.hzbOcclusion &&
+                          !cfg.naniteReservedResources && !cfg.transientIndirectArgs &&
+                          cfg.keepUsedPsos && cfg.keepPrecachedPsos && !cfg.disableD3D12ResourceLabels &&
+                          !cfg.parallelStreamingAssets && !cfg.parallelVtFeedback && cfg.adjustTexturePoolToBudget &&
+                          cfg.transientHeapKeepMB == 256 &&
+                          cfg.lumenSortTraceTiles && cfg.skinCacheParallelDispatch == 0 &&
+                          !cfg.distanceFieldMergeUpdateBounds && cfg.sortGeneratedNaniteInstances &&
+                          cfg.naniteTileVisBufferClear && !cfg.vsmLightExtentShadowMask &&
+                          cfg.vsmDynamicHzb && !cfg.cloudExecutionFlowEarlyOut &&
+                          !cfg.hairComputeRasterCulling && !cfg.hairVisibilityTileCompaction &&
+                          cfg.gameThreadSyncType == 2 && cfg.fidelityFxFiAsyncWorkloads &&
+                          cfg.dlssAutoExposure == 1 &&
+                          !cfg.allowBatchedTicks && cfg.d3d12MaxCommandsPerList == 15000 &&
+                          !cfg.d3d12OuterOcclusionQuery && cfg.adaptiveAddToWorld &&
+                          cfg.wpAsyncStreamingUpdate == 0 && cfg.limitTexturePoolToVram &&
+                          !cfg.asyncTickDispatch &&
+                          !cfg.asyncTickCleanup && cfg.concurrentTickQueue &&
+                          cfg.projDataCache && cfg.taskStealFastEmpty && cfg.workerSpinIterations == 16 &&
+                          cfg.streamRegisterGranularity == 3 && cfg.streamAddPrimitiveGranularity == 45 &&
+                          cfg.ioDispatcherCacheSizeMB == 128 && cfg.ioDispatcherBufferMemoryMB == 32 &&
+                          cfg.ioDispatcherDecompWorkers == 6 && cfg.sceneRenderTargetResizeMethod == 1 &&
+                          !cfg.d3d12UpdateTex3DCompute && cfg.slateGlobalInvalidation &&
+                          !cfg.shadingModelSortBatchedLights && !cfg.cloudEmptySpaceSkipping &&
+                          !cfg.cloudDefaultFastClear && !cfg.approximateOcclusionQueries &&
+                          !cfg.waterMeshOcclusionCulling && !cfg.skipMorphTargetEmptyLODs &&
+                          !cfg.distanceFieldParallelUpdate && !cfg.audioParallelSourceProcessing &&
+                          !cfg.gscParticlePoolingForce && !cfg.emitterFastPool &&
+                          !cfg.chaosCacheOverlappingLeaves && !cfg.chaosSkipEmptyBodySetup &&
+                          !cfg.chaosDisableCulledContacts && !cfg.grassMapAsyncFetch &&
+                          !cfg.slateDeferRetainedRender && !cfg.slateIgnoreInvisibleWorldWidgets &&
+                          cfg.frustumCullUseOctree && cfg.asyncRegisterLevelContext &&
+                          cfg.chaosAsyncInitBody && cfg.gcIncrementalReachability &&
+                          cfg.asyncEndOfFrameTasks && cfg.d3d12DriverOptimizedPsoCache &&
+                          !cfg.fxBatchAsync && cfg.fxBatchAsyncSize == 48 && !cfg.fxEarlyScheduleAsync &&
+                          cfg.niagaraTickBatchSize == 8 && cfg.particleManagerAsyncBatchSize == 12 &&
+                          cfg.frustumCullPrimitivesPerTask == 4096 && cfg.lumenScenePrimitivesPerTask == 192 &&
+                          cfg.lumenSceneMeshCardsPerTask == 192 && cfg.postProcessingPreferCompute == 0 &&
+                          !cfg.streamingAmortizeCpuToGpuCopy && !cfg.shaderLibraryAsyncIoDontCache &&
+                          !cfg.pakCacheNewTrim && !cfg.streamingPrestreamingRequests &&
+                          cfg.maxPrecacheRequestsInFlight == 4 && cfg.shadowCsmCaching &&
+                          !cfg.navQueryPriority && !cfg.chaosOptimizedAabb &&
+                          !cfg.halfResDepthFastClear && !cfg.wpAsyncStreamingPriority &&
+                          !cfg.ioDispatcherTaskPriority && cfg.asyncIoCpuWorkPriority &&
+                          cfg.chaosDeferNarrowPhase && !cfg.naniteBinningTechnique &&
+                          cfg.forceParallelAnimUpdate &&
+                          cfg.rhiMinDrawsPerParallelCmdList == 32 && cfg.d3d12ZeroBufferSizeMB == 16 &&
+                          cfg.gcDeferMaxSeconds == 20 && !cfg.hitchLedger && cfg.hitchLedgerMs == 75;
+    if (!legacyOk) return false;
+
+    // 3. New [Optional] top section parsing with explicit 0/1/2 values.
+    const char* optionalIni =
+        "[General]\r\n"
+        "Enabled=1\r\n"
+        "[Optional]\r\n"
+        "GameThreadSyncType=2\r\n"
+        "SkinCacheParallelDispatch=1\r\n"
+        "WpAsyncStreamingUpdate=0\r\n"
+        "PostProcessingPreferCompute=1\r\n"
+        "ProjDataCache=1\r\n"
+        "AdjustTexturePoolToBudget=1\r\n"
+        "LimitTexturePoolToVram=1\r\n"
+        "TransientHeapKeepMB=256\r\n"
+        "DlssAutoExposure=2\r\n"
+        "HitchLedger=0\r\n"
+        "HitchLedgerMs=85\r\n";
+
+    s2pf::Config optCfg{};
+    const bool optOk = LoadConfigFromText(optionalIni, optCfg) &&
+                       optCfg.enabled &&
+                       optCfg.gameThreadSyncType == 2 &&
+                       optCfg.skinCacheParallelDispatch == 1 &&
+                       optCfg.wpAsyncStreamingUpdate == 0 &&
+                       optCfg.postProcessingPreferCompute == 1 &&
+                       optCfg.projDataCache &&
+                       optCfg.adjustTexturePoolToBudget &&
+                       optCfg.limitTexturePoolToVram &&
+                       optCfg.transientHeapKeepMB == 256 &&
+                       optCfg.dlssAutoExposure == 2 &&
+                       !optCfg.hitchLedger &&
+                       optCfg.hitchLedgerMs == 85;
+    if (!optOk) return false;
+
+    // 4. "auto" and "-1" tri-state/vendor-int parsing overriding prior explicit values.
+    const char* autoIni =
+        "[Pipeline]\r\n"
+        "GameThreadSyncType=1\r\n"
+        "SkinCacheParallelDispatch=1\r\n"
+        "[Engine]\r\n"
+        "WpAsyncStreamingUpdate=1\r\n"
+        "[BatchStream]\r\n"
+        "PostProcessingPreferCompute=1\r\n"
+        "[Optional]\r\n"
+        "GameThreadSyncType=auto\r\n"
+        "SkinCacheParallelDispatch=-1\r\n"
+        "WpAsyncStreamingUpdate=auto\r\n"
+        "PostProcessingPreferCompute=-1\r\n"
+        "TransientHeapKeepMB=-1\r\n";
+
+    s2pf::Config autoCfg{};
+    return LoadConfigFromText(autoIni, autoCfg) &&
+           autoCfg.gameThreadSyncType == -1 &&
+           autoCfg.skinCacheParallelDispatch == -1 &&
+           autoCfg.wpAsyncStreamingUpdate == -1 &&
+           autoCfg.postProcessingPreferCompute == -1 &&
+           autoCfg.transientHeapKeepMB == -1;
 }
 
 bool TestParallelTickAndShadowsStateMachine()
@@ -478,11 +571,16 @@ int main(int argc, char** argv)
     Check("subsys.state_machine", SubsystemTweaksUnitTest());
     Check("batch_io.state_machine", BatchStreamingTweaksUnitTest());
     Check("v110.state_machine", V110TweaksUnitTest());
+    Check("v120.unit_test", V120TweaksUnitTest());
     Check("gpu_async.state_machine", GpuAsyncComputeUnitTest());
     Check("stream.state_machine", TestStreamGranularityStateMachine());
     Check("proj_cache.state_machine", ProjDataCacheUnitTest());
     Check("task_steal.state_machine", TaskStealFastUnitTest());
     Check("gc_defer.state_machine", GcPassAfterBusyUnitTest());
+    Check("host_info.unit_test", HostInfoUnitTest());
+    Check("gpu_info.unit_test", GpuInfoUnitTest());
+    Check("transient_keep.unit_test", TransientHeapKeepUnitTest());
+    Check("dlss.unit_test", DlssTweaksUnitTest());
 
     if (argc < 2 || !argv[1][0]) {
         Check("pe.exe_provided", false, "pass path to Stalker2-Win64-Shipping.exe");
@@ -552,8 +650,9 @@ int main(int argc, char** argv)
             cfg.parallelStreamingAssets = true;
             cfg.parallelVtFeedback = true;
             cfg.adjustTexturePoolToBudget = true;
+            cfg.transientHeapKeepMB = 128;
             cfg.lumenSortTraceTiles = true;
-            cfg.skinCacheParallelDispatch = true;
+            cfg.skinCacheParallelDispatch = -1;
             cfg.distanceFieldMergeUpdateBounds = true;
             cfg.sortGeneratedNaniteInstances = true;
             cfg.naniteTileVisBufferClear = true;
@@ -562,13 +661,14 @@ int main(int argc, char** argv)
             cfg.cloudExecutionFlowEarlyOut = true;
             cfg.hairComputeRasterCulling = true;
             cfg.hairVisibilityTileCompaction = true;
-            cfg.gameThreadSyncType = 1;
+            cfg.gameThreadSyncType = -1;
             cfg.fidelityFxFiAsyncWorkloads = true;
+            cfg.dlssAutoExposure = 1;
             cfg.allowBatchedTicks = true;
             cfg.d3d12MaxCommandsPerList = 20000;
             cfg.d3d12OuterOcclusionQuery = true;
             cfg.adaptiveAddToWorld = true;
-            cfg.wpAsyncStreamingUpdate = true;
+            cfg.wpAsyncStreamingUpdate = -1;
             cfg.limitTexturePoolToVram = true;
             cfg.ioDispatcherCacheSizeMB = 128;
             cfg.ioDispatcherBufferMemoryMB = 32;
@@ -606,7 +706,7 @@ int main(int argc, char** argv)
             cfg.frustumCullPrimitivesPerTask = 2048;
             cfg.lumenScenePrimitivesPerTask = 256;
             cfg.lumenSceneMeshCardsPerTask = 256;
-            cfg.postProcessingPreferCompute = true;
+            cfg.postProcessingPreferCompute = -1;
             cfg.streamingAmortizeCpuToGpuCopy = true;
             cfg.shaderLibraryAsyncIoDontCache = true;
             cfg.pakCacheNewTrim = true;
@@ -617,6 +717,13 @@ int main(int argc, char** argv)
             cfg.chaosOptimizedAabb = true;
             cfg.halfResDepthFastClear = true;
             cfg.wpAsyncStreamingPriority = true;
+            cfg.ioDispatcherTaskPriority = true;
+            cfg.asyncIoCpuWorkPriority = true;
+            cfg.chaosDeferNarrowPhase = true;
+            cfg.naniteBinningTechnique = true;
+            cfg.forceParallelAnimUpdate = true;
+            cfg.rhiMinDrawsPerParallelCmdList = 32;
+            cfg.d3d12ZeroBufferSizeMB = 16;
             cfg.streamRegisterGranularity = 2;
             cfg.streamAddPrimitiveGranularity = 30;
             cfg.asyncTickDispatch = true;
@@ -632,8 +739,21 @@ int main(int argc, char** argv)
 
             // Simulate CRT static initializers for TaskPrio slots ("bnn" = 0x800) before installing fixes.
             V110TweaksSeedTaskPrioForTest();
+            V120TweaksSeedTaskPrioForTest();
 
+            GpuInfoResetForTest();
             InstallAllFixes(game, cfg);
+            Check("gpu_info.not_polled_in_install", !ActiveGpuInfo().detected);
+
+            // Seed AMD GPU and run TickAllFixes so the 4 vendor-auto (-1) tweaks resolve ON and are verified dynamically.
+            GpuAdapterInfo amdInfo{};
+            amdInfo.detected = true;
+            amdInfo.vendor = GpuVendor::Amd;
+            amdInfo.vendorId = 0x1002u;
+            amdInfo.dedicatedVramBytes = 12288ull * 1024ull * 1024ull;
+            std::snprintf(amdInfo.description, sizeof(amdInfo.description), "AMD Radeon RX Test");
+            GpuInfoSetForTest(amdInfo);
+            TickAllFixes(cfg);
 
             auto* const gpuSceneSlot = GpuSceneParallelUploadSlotForTest();
             Check("gpuscene.found_slot", game.data.Contains(gpuSceneSlot, sizeof(void*)));
@@ -678,6 +798,9 @@ int main(int argc, char** argv)
 
             Check("v110.found_all_4", V110TweaksFoundCountForTest() == 4);
             Check("v110.dynamic_verify", V110TweaksVerifyDynamicForTest(game));
+
+            Check("v120.found_all_7", V120TweaksFoundCountForTest() == 7);
+            Check("v120.dynamic_verify", V120TweaksVerifyDynamicForTest(game));
 
             Check("gpu_async.found_all_12", GpuAsyncComputeFoundCountForTest() == 12);
             Check("gpu_async.dynamic_verify", GpuAsyncComputeVerifyDynamicForTest(game));
@@ -756,6 +879,9 @@ int main(int argc, char** argv)
                   HitchLedgerRecordForTest(65000, 42000, 23000, false) &&
                   GetFileAttributesW(hitchCsv.c_str()) != INVALID_FILE_ATTRIBUTES);
 
+            Check("transient_keep.dynamic_verify", TransientHeapKeepVerifyDynamicForTest(game));
+            Check("dlss.found_and_verify", DlssTweaksFoundForTest() && DlssTweaksVerifyDynamicForTest(game));
+
             bool sawCore = false;
             bool sawGpuScene = false;
             bool sawUploadKeep = false;
@@ -768,6 +894,7 @@ int main(int argc, char** argv)
             bool sawSubsys = false;
             bool sawBatchIo = false;
             bool sawV110 = false;
+            bool sawV120 = false;
             bool sawGpuAsync = false;
             bool sawAsyncTick = false;
             bool sawProjCache = false;
@@ -776,6 +903,8 @@ int main(int argc, char** argv)
             bool sawStream = false;
             bool sawGcDefer = false;
             bool sawHitch = false;
+            bool sawTransientKeep = false;
+            bool sawDlss = false;
             for (const auto& line : GetSelfTestLog()) {
                 if (line.find("[core]") != std::string::npos) sawCore = true;
                 if (line.find("[gpuscene-par]") != std::string::npos) sawGpuScene = true;
@@ -789,6 +918,7 @@ int main(int argc, char** argv)
                 if (line.find("[subsys]") != std::string::npos) sawSubsys = true;
                 if (line.find("[batch-io]") != std::string::npos) sawBatchIo = true;
                 if (line.find("[v110]") != std::string::npos) sawV110 = true;
+                if (line.find("[v120]") != std::string::npos) sawV120 = true;
                 if (line.find("[gpu-async]") != std::string::npos) sawGpuAsync = true;
                 if (line.find("[async-tick]") != std::string::npos) sawAsyncTick = true;
                 if (line.find("[proj-cache]") != std::string::npos) sawProjCache = true;
@@ -797,6 +927,8 @@ int main(int argc, char** argv)
                 if (line.find("[stream]") != std::string::npos) sawStream = true;
                 if (line.find("[gc-defer]") != std::string::npos) sawGcDefer = true;
                 if (line.find("[hitch]") != std::string::npos) sawHitch = true;
+                if (line.find("[transient-keep]") != std::string::npos) sawTransientKeep = true;
+                if (line.find("[dlss]") != std::string::npos) sawDlss = true;
             }
             Check("fixes.install_log", sawCore);
             Check("gpuscene.install_log", sawGpuScene);
@@ -810,6 +942,7 @@ int main(int argc, char** argv)
             Check("subsys.install_log", sawSubsys);
             Check("batch_io.install_log", sawBatchIo);
             Check("v110.install_log", sawV110);
+            Check("v120.install_log", sawV120);
             Check("gpu_async.install_log", sawGpuAsync);
             Check("async_tick.install_log", sawAsyncTick);
             Check("proj_cache.install_log", sawProjCache);
@@ -818,8 +951,13 @@ int main(int argc, char** argv)
             Check("stream.install_log", sawStream);
             Check("gc_defer.install_log", sawGcDefer);
             Check("hitch.install_log", sawHitch);
+            Check("transient_keep.install_log", sawTransientKeep);
+            Check("dlss.install_log", sawDlss);
 
             ShutdownAllFixes();
+            GpuInfoResetForTest();
+            Check("transient_keep.restored_vtables", TransientHeapKeepVerifyRestoredForTest());
+            Check("dlss.restored", DlssTweaksVerifyRestoredForTest());
             Check("gpu_cull.restored_ref_values", GpuCullingVerifyRestoredForTest());
             Check("gpu_vram.restored_ref_values", GpuVramVerifyRestoredForTest());
             Check("gpu_pipe.restored_ref_values", GpuPipelineVerifyRestoredForTest());
@@ -828,6 +966,7 @@ int main(int argc, char** argv)
             Check("subsys.restored_ref_values", SubsystemTweaksVerifyRestoredForTest());
             Check("batch_io.restored_ref_values", BatchStreamingTweaksVerifyRestoredForTest());
             Check("v110.restored_ref_values", V110TweaksVerifyRestoredForTest());
+            Check("v120.restored_ref_values", V120TweaksVerifyRestoredForTest());
             Check("gpu_async.restored_ref_values", GpuAsyncComputeVerifyRestoredForTest());
             Check("gc_defer.restored_bytes", gcInText && std::memcmp(gcCallSite, origGcBytes, sizeof(origGcBytes)) == 0);
             Check("proj_cache.restored_bytes", projInText && std::memcmp(projSite, origProjBytes, sizeof(origProjBytes)) == 0);
